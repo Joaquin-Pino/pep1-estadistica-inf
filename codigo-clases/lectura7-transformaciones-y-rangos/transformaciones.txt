@@ -1,0 +1,29 @@
+library(dplyr)
+library(rstatix)
+library(car)
+library(rcompanion)
+
+# ================= DATOS =================
+A <- c(22.5, 19.3, 22.2, 22.5, 23.6, 24.1, 23.0, 25.3, 24.3, 25.5)
+B <- c(23.4, 30.9, 24.6, 23.6, 23.7, 22.4, 21.2, 22.7, 22.6)
+C <- c(16.6, 19.9, 20.7, 22.8, 23.0, 21.0, 17.7, 22.1, 16.4, 24.2, 24.3)
+d <- data.frame(grupo = factor(rep(c("A","B","C"), c(length(A), length(B), length(C)))),
+                valor = c(A, B, C))
+# datos <- read.csv2("datos.csv")
+# d <- data.frame(grupo = factor(datos[["columna_grupo"]]), valor = datos[["columna_valor"]])
+
+# ================= CODIGO ================
+d$log <- log(d$valor)
+bc <- powerTransform(lm(valor ~ grupo, data = d))
+summary(bc)
+d$boxcox <- bcPower(d$valor, bc[["lambda"]])
+d$tukey <- transformTukey(d$valor, plotit = FALSE)
+d |> group_by(grupo) |> shapiro_test(log)
+d |> levene_test(log ~ grupo)
+if (nlevels(d$grupo) == 2) {
+  r <- d |> t_test(log ~ grupo, var.equal = TRUE, detailed = TRUE)
+  print(r)
+  print(exp(c(r[["estimate"]], r[["conf.low"]], r[["conf.high"]])))
+} else {
+  print(d |> anova_test(log ~ grupo))
+}

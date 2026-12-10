@@ -1,0 +1,23 @@
+# ================= DATOS =================
+exitos <- c(26, 20)
+n <- c(48, 42)
+# datos <- read.csv2("datos.csv")
+# tabla <- table(datos[["grupo"]], datos[["columna"]])
+# exitos <- tabla[, "si"]; n <- rowSums(tabla)
+d0 <- 0
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ================= CODIGO ================
+p <- exitos / n
+p_agrupada <- sum(exitos) / sum(n)
+rbind(n * p_agrupada, n * (1 - p_agrupada))
+if (d0 == 0) {
+  print(prop.test(exitos, n = n, alternative = alternativa, conf.level = 1 - alfa, correct = FALSE))
+} else {
+  Z <- (p[1] - p[2] - d0) / sqrt(sum(p * (1 - p) / n))
+  print(c(Z = unname(Z),
+          valor_p = unname(switch(alternativa, less = pnorm(Z),
+                                  greater = pnorm(Z, lower.tail = FALSE),
+                                  two.sided = 2 * pnorm(abs(Z), lower.tail = FALSE)))))
+}

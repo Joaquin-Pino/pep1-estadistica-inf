@@ -1,0 +1,28 @@
+library(dplyr)
+library(tidyr)
+library(ggpubr)
+library(rstatix)
+
+# ================= DATOS =================
+ancho <- data.frame(id = 1:15,
+  A = c(17.7,16.5,22.4,23.6,26.1,25.1,21.6,20.4,20.7,23.5,28.9,19.6,16.8,14.1,17.5),
+  B = c(19.9,18.0,21.9,25.3,28.8,27.4,24.3,22.0,23.9,27.3,28.2,19.1,19.0,15.0,18.1))
+# datos <- read.csv2("datos.csv")
+# ancho <- datos[, c("id", "A", "B")]          # primero el identificador
+# si viene largo (id, grupo, valor):
+# ancho <- as.data.frame(pivot_wider(datos, names_from = grupo, values_from = valor))
+
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ================= CODIGO ================
+names(ancho)[1] <- "id"
+cols <- names(ancho)[-1]
+d <- ancho |>
+  pivot_longer(all_of(cols), names_to = "grupo", values_to = "valor") |>
+  mutate(grupo = factor(grupo, levels = cols), id = factor(id)) |>
+  arrange(grupo, id) |>
+  as.data.frame()
+print(gghistogram(data.frame(dif = ancho[[2]] - ancho[[3]]), x = "dif", bins = 8))
+d |> wilcox_test(valor ~ grupo, paired = TRUE, alternative = alternativa, detailed = TRUE, conf.level = 1 - alfa)
+d |> wilcox_effsize(valor ~ grupo, paired = TRUE)

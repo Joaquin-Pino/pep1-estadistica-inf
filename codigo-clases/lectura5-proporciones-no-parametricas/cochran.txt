@@ -1,0 +1,28 @@
+library(dplyr)
+library(tidyr)
+library(rcompanion)
+library(RVAideMemoire)
+
+# ================= DATOS =================
+set.seed(1)
+ancho <- data.frame(id = 1:40,
+  A = sample(c("si","no"), 40, TRUE, c(0.8, 0.2)),
+  B = sample(c("si","no"), 40, TRUE, c(0.4, 0.6)),
+  C = sample(c("si","no"), 40, TRUE, c(0.6, 0.4)))
+# datos <- read.csv2("datos.csv")
+# ancho <- datos[, c("id", "A", "B", "C")]          # primero el identificador
+exito <- "si"
+alfa <- 0.05
+
+# ================= CODIGO ================
+names(ancho)[1] <- "id"
+largo <- ancho |>
+  pivot_longer(-id, names_to = "grupo", values_to = "resp") |>
+  mutate(y = ifelse(resp == exito, 1, 0), grupo = factor(grupo), id = factor(id)) |>
+  as.data.frame()
+largo |> group_by(grupo) |> summarise(proporcion = mean(y))
+nrow(largo)
+prueba <- cochran.qtest(y ~ grupo | id, data = largo)
+prueba
+if (prueba[["p.value"]] < alfa)
+  print(pairwiseMcnemar(y ~ grupo | id, data = largo, test = "mcnemar", correct = FALSE, method = "holm"))

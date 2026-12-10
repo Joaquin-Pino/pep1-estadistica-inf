@@ -1,0 +1,24 @@
+library(pwr)
+library(rstatix)
+
+# ================= DATOS =================
+A <- c(22.5, 19.3, 22.2, 22.5, 23.6, 24.1, 23.0, 25.3, 24.3, 25.5)
+B <- c(23.4, 30.9, 24.6, 23.6, 23.7, 22.4, 21.2, 22.7, 22.6)
+d <- data.frame(grupo = factor(rep(c("A","B"), c(length(A), length(B)))),
+                valor = c(A, B))
+# datos <- read.csv2("datos.csv")
+# d <- data.frame(grupo = factor(datos[["columna_grupo"]]), valor = datos[["columna_valor"]])
+
+efecto <- 0.5
+alfa <- 0.05
+poder_deseado <- 0.80
+tipo <- "two.sample"          # "one.sample" "paired"
+alternativa <- "two.sided"
+n1 <- 30; n2 <- 25
+delta <- 5; desv <- 10
+
+# ================= CODIGO ================
+pwr.t.test(d = efecto, sig.level = alfa, power = poder_deseado, type = tipo, alternative = alternativa)
+pwr.t2n.test(n1 = n1, n2 = n2, d = efecto, sig.level = alfa, alternative = alternativa)
+d |> cohens_d(valor ~ grupo, var.equal = FALSE)
+power.t.test(delta = delta, sd = desv, sig.level = alfa, power = poder_deseado)

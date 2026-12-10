@@ -1,0 +1,18 @@
+library(pwr)
+
+# ================= DATOS =================
+p1 <- 0.18
+p2 <- 0.13
+n <- 100
+n1 <- 25; n2 <- 30
+alfa <- 0.05
+poder_deseado <- 0.80
+alternativa <- "greater"
+
+# ================= CODIGO ================
+h <- ES.h(p1, p2)
+h
+pwr.p.test(h = h, n = n, sig.level = alfa, alternative = alternativa)
+pwr.2p2n.test(h = h, n1 = n1, n2 = n2, sig.level = alfa, alternative = alternativa)
+pwr.2p.test(h = h, sig.level = alfa, power = poder_deseado, alternative = alternativa)
+power.prop.test(p1 = p2, p2 = p1, sig.level = alfa, power = poder_deseado)

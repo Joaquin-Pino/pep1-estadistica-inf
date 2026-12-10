@@ -1,0 +1,17 @@
+# ================= DATOS =================
+exitos <- 96
+n <- 150
+# datos <- read.csv2("datos.csv")
+# exitos <- sum(datos[["columna"]] == "si"); n <- nrow(datos)
+p0 <- 0.7
+alternativa <- "greater"
+alfa <- 0.05
+
+# ================= CODIGO ================
+p <- exitos / n
+z <- qnorm(alfa / 2, lower.tail = FALSE)
+p_ajustada <- (p + z^2 / (2 * n)) / (1 + z^2 / n)
+SE <- sqrt(p * (1 - p) / n + z^2 / (4 * n^2)) / (1 + z^2 / n)
+c(p_ajustada - z * SE, p_ajustada + z * SE)
+Z <- (p - p0) / sqrt(p0 * (1 - p0) / n)
+c(less = pnorm(Z), greater = pnorm(Z, lower.tail = FALSE), two.sided = 2 * pnorm(abs(Z), lower.tail = FALSE))

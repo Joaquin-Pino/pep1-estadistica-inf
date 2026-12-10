@@ -1,0 +1,531 @@
+---
+title: "Plantillas de código"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(eval = FALSE)
+```
+
+## Leer y preparar datos
+
+```{r}
+library(dplyr)
+library(tidyr)
+datos <- read.csv2("datos.csv")     # read.csv si separa con coma
+head(datos)
+str(datos)
+unique(datos[["grupo"]])
+
+datos |> filter(grupo == "A")
+datos |> filter(grupo %in% c("A", "B"), valor > 20)
+datos[datos[["grupo"]] == "A", "valor"]
+datos |> mutate(nueva = log(valor), alto = ifelse(valor > 20, 1, 0))
+datos |> group_by(grupo) |> summarise(n = n(), media = mean(valor), sd = sd(valor))
+
+set.seed(123)
+datos |> slice_sample(n = 10)
+
+ancho <- read.csv2("datos.csv")
+largo <- ancho |> pivot_longer(c("A", "B", "C"), names_to = "grupo", values_to = "valor")
+largo |> pivot_wider(names_from = grupo, values_from = valor)
+na.omit(ancho)
+```
+
+## z.test: una muestra
+
+```{r}
+library(TeachingDemos)
+library(ggpubr)
+# cambiar
+datos <- read.csv2("datos.csv")
+x <- datos[["valor"]]
+mu0 <- 20
+sigma <- 3
+alternativa <- "two.sided"   # "greater" "less"
+alfa <- 0.05
+
+# ejecutar
+print(ggqqplot(x))
+shapiro.test(x)
+z.test(x, mu = mu0, stdev = sigma, alternative = alternativa, conf.level = 1 - alfa)
+```
+
+## t.test: una muestra
+
+```{r}
+library(ggpubr)
+# cambiar
+datos <- read.csv2("datos.csv")
+x <- datos[["valor"]]        # filtrar: datos[datos[["grupo"]] == "A", "valor"]
+mu0 <- 20
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ejecutar
+print(ggqqplot(x))
+shapiro.test(x)
+t.test(x, mu = mu0, alternative = alternativa, conf.level = 1 - alfa)
+```
+
+## t.test: pareada
+
+```{r}
+library(ggpubr)
+# cambiar
+datos <- read.csv2("datos.csv")
+x <- datos[["A"]]
+y <- datos[["B"]]
+d0 <- 0
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ejecutar
+dif <- x - y
+print(ggqqplot(dif))
+shapiro.test(dif)
+t.test(x, y, paired = TRUE, mu = d0, alternative = alternativa, conf.level = 1 - alfa)
+```
+
+## t.test: dos muestras independientes
+
+```{r}
+library(ggpubr)
+# cambiar
+datos <- read.csv2("datos.csv")
+x <- datos[datos[["grupo"]] == "A", "valor"]
+y <- datos[datos[["grupo"]] == "B", "valor"]
+d0 <- 0
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ejecutar
+print(ggqqplot(x))
+print(ggqqplot(y))
+shapiro.test(x)
+shapiro.test(y)
+t.test(x, y, paired = FALSE, mu = d0, alternative = alternativa, conf.level = 1 - alfa)
+```
+
+## prop.test: una proporción
+
+```{r}
+# cambiar
+datos <- read.csv2("datos.csv")
+exitos <- sum(datos[["exito"]] == "si")
+n <- nrow(datos)
+p0 <- 0.5
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ejecutar
+c(n * p0, n * (1 - p0))
+prop.test(exitos, n = n, p = p0, alternative = alternativa, conf.level = 1 - alfa,
+          correct = FALSE)
+```
+
+## prop.test: dos proporciones
+
+```{r}
+# cambiar
+datos <- read.csv2("datos.csv")
+t2 <- table(datos[["grupo"]], datos[["exito"]])
+exitos <- t2[, "si"]
+n <- rowSums(t2)             # a mano: exitos <- c(26, 20); n <- c(48, 42)
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ejecutar
+p_agrupada <- sum(exitos) / sum(n)
+n * p_agrupada
+n * (1 - p_agrupada)
+prop.test(exitos, n = n, alternative = alternativa, conf.level = 1 - alfa,
+          correct = FALSE)
+```
+
+## Diferencia de proporciones con valor nulo distinto de 0
+
+```{r}
+# cambiar
+exitos <- c(45, 21)
+n <- c(89, 61)
+d0 <- 0.1
+
+# ejecutar
+p <- exitos / n
+SE <- sqrt(sum(p * (1 - p) / n))
+Z <- (p[1] - p[2] - d0) / SE
+Z
+pnorm(Z, lower.tail = FALSE)          # greater
+pnorm(Z)                              # less
+2 * pnorm(abs(Z), lower.tail = FALSE) # two.sided
+```
+
+## fisher.test
+
+```{r}
+# cambiar
+datos <- read.csv2("datos.csv")
+tabla <- table(datos[["grupo"]], datos[["exito"]])
+# tabla <- matrix(c(3, 0, 0, 4), nrow = 2)
+
+# ejecutar
+tabla
+fisher.test(tabla)
+```
+
+## chisq.test: tabla de contingencia
+
+```{r}
+# cambiar
+datos <- read.csv2("datos.csv")
+tabla <- table(datos[["grupo"]], datos[["categoria"]])
+# tabla <- rbind(a = c(42, 56, 51), b = c(25, 24, 27)); colnames(tabla) <- c("x","y","z")
+alfa <- 0.05
+
+# ejecutar
+tabla
+prueba <- chisq.test(tabla)
+prueba
+prueba[["expected"]]
+
+if (prueba[["p.value"]] < alfa) {
+  p <- sapply(1:ncol(tabla), function(i)
+    chisq.test(cbind(tabla[, i], rowSums(tabla[, -i, drop = FALSE])),
+               correct = FALSE)[["p.value"]])
+  print(data.frame(categoria = colnames(tabla), p = p,
+                   holm = p.adjust(p, "holm"), BH = p.adjust(p, "BH")))
+}
+```
+
+## chisq.test: bondad de ajuste
+
+```{r}
+# cambiar
+datos <- read.csv2("datos.csv")
+obs <- table(datos[["categoria"]])    # a mano: obs <- c(x = 17, y = 9, z = 14)
+p0 <- c(0.5, 0.3, 0.2)                # mismo orden que obs, suman 1
+alfa <- 0.05
+
+# ejecutar
+obs
+prueba <- chisq.test(obs, p = p0)
+prueba
+prueba[["expected"]]
+
+if (prueba[["p.value"]] < alfa) {
+  p <- sapply(seq_along(obs), function(i)
+    chisq.test(c(obs[i], sum(obs[-i])), p = c(p0[i], 1 - p0[i]))[["p.value"]])
+  print(data.frame(categoria = names(obs), p = p, holm = p.adjust(p, "holm")))
+}
+```
+
+## mcnemar.test
+
+```{r}
+# cambiar
+datos <- read.csv2("datos.csv")
+x <- datos[["A"]]
+y <- datos[["B"]]
+
+# ejecutar
+tabla <- table(x, y)
+tabla
+mcnemar.test(tabla, correct = FALSE)
+```
+
+## cochran.qtest
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(rcompanion)
+library(RVAideMemoire)
+# cambiar
+datos <- read.csv2("datos.csv")
+id <- "id"
+cols <- c("A", "B", "C")
+exito <- "si"
+alfa <- 0.05
+
+# ejecutar
+largo <- datos |>
+  pivot_longer(all_of(cols), names_to = "grupo", values_to = "resp") |>
+  mutate(y = ifelse(resp == exito, 1, 0), grupo = factor(grupo),
+         id = factor(.data[[id]])) |>
+  as.data.frame()
+largo |> group_by(grupo) |> summarise(proporcion = mean(y))
+prueba <- cochran.qtest(y ~ grupo | id, data = largo)
+prueba
+if (prueba[["p.value"]] < alfa)
+  print(pairwiseMcnemar(y ~ grupo | id, data = largo, test = "mcnemar",
+                        correct = FALSE, method = "holm"))
+```
+
+## ANOVA: muestras independientes
+
+```{r}
+library(dplyr)
+library(ggpubr)
+library(rstatix)
+library(DescTools)
+# cambiar
+datos <- read.csv2("datos.csv")
+d <- data.frame(grupo = factor(datos[["grupo"]]), valor = datos[["valor"]])
+alfa <- 0.05
+
+# ejecutar
+print(ggqqplot(d, x = "valor", facet.by = "grupo"))
+print(ggboxplot(d, x = "grupo", y = "valor"))
+d |> group_by(grupo) |> shapiro_test(valor)
+d |> levene_test(valor ~ grupo)
+d |> group_by(grupo) |> summarise(n = n(), media = mean(valor), var = var(valor))
+
+d |> anova_test(valor ~ grupo, detailed = TRUE)
+modelo <- aov(valor ~ grupo, data = d)
+summary(modelo)
+d |> welch_anova_test(valor ~ grupo)
+
+d |> pairwise_t_test(valor ~ grupo, pool.sd = FALSE, p.adjust.method = "holm",
+                     detailed = TRUE)
+d |> tukey_hsd(valor ~ grupo, conf.level = 1 - alfa)
+
+k <- nlevels(d[["grupo"]])
+contrastes <- sapply(1:k, function(i) { v <- rep(-1 / (k - 1), k); v[i] <- 1; v })
+ScheffeTest(modelo, which = "grupo", contrasts = contrastes, conf.level = 1 - alfa)
+```
+
+## ANOVA: medidas repetidas
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(ggpubr)
+library(rstatix)
+# cambiar
+datos <- read.csv2("datos.csv")
+id <- "id"
+cols <- c("A", "B", "C")
+alfa <- 0.05
+
+# ejecutar
+d <- datos |>
+  pivot_longer(all_of(cols), names_to = "grupo", values_to = "valor") |>
+  mutate(grupo = factor(grupo), id = factor(.data[[id]])) |>
+  arrange(grupo, id)
+pares <- combn(cols, 2)
+dif <- do.call(rbind, lapply(1:ncol(pares), function(i)
+  data.frame(par = paste(pares[1, i], pares[2, i], sep = "-"),
+             dif = datos[[pares[1, i]]] - datos[[pares[2, i]]])))
+print(ggqqplot(dif, x = "dif", facet.by = "par"))
+dif |> group_by(par) |> shapiro_test(dif)
+
+anova_test(data = d, dv = valor, wid = id, within = grupo, detailed = TRUE)
+d |> pairwise_t_test(valor ~ grupo, paired = TRUE, p.adjust.method = "holm",
+                     detailed = TRUE)
+```
+
+## wilcox_test: dos muestras independientes
+
+```{r}
+library(rstatix)
+library(ggpubr)
+# cambiar
+datos <- read.csv2("datos.csv")
+d <- data.frame(grupo = factor(datos[["grupo"]], levels = c("A", "B")),
+                valor = datos[["valor"]])
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ejecutar
+print(gghistogram(d, x = "valor", facet.by = "grupo", bins = 8))
+fligner.test(valor ~ grupo, data = d)
+d |> wilcox_test(valor ~ grupo, alternative = alternativa, detailed = TRUE,
+                 conf.level = 1 - alfa)
+d |> wilcox_effsize(valor ~ grupo)
+```
+
+## wilcox_test: pareada
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(rstatix)
+library(ggpubr)
+# cambiar
+datos <- read.csv2("datos.csv")
+id <- "id"
+cols <- c("A", "B")          # resta: primera - segunda
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ejecutar
+d <- datos |>
+  pivot_longer(all_of(cols), names_to = "grupo", values_to = "valor") |>
+  mutate(grupo = factor(grupo, levels = cols), id = factor(.data[[id]])) |>
+  arrange(grupo, id)
+print(gghistogram(data.frame(dif = datos[[cols[1]]] - datos[[cols[2]]]), x = "dif", bins = 8))
+d |> wilcox_test(valor ~ grupo, paired = TRUE, alternative = alternativa,
+                 detailed = TRUE, conf.level = 1 - alfa)
+d |> wilcox_effsize(valor ~ grupo, paired = TRUE)
+```
+
+## wilcox_test: una muestra
+
+```{r}
+library(rstatix)
+# cambiar
+datos <- read.csv2("datos.csv")
+d <- data.frame(valor = datos[["valor"]])
+mu0 <- 20
+alternativa <- "two.sided"
+
+# ejecutar
+d |> wilcox_test(valor ~ 1, mu = mu0, alternative = alternativa, detailed = TRUE)
+```
+
+## kruskal_test
+
+```{r}
+library(dplyr)
+library(ggpubr)
+library(rstatix)
+# cambiar
+datos <- read.csv2("datos.csv")
+d <- data.frame(grupo = factor(datos[["grupo"]]), valor = datos[["valor"]])
+alfa <- 0.05
+
+# ejecutar
+print(ggboxplot(d, x = "grupo", y = "valor", add = "jitter"))
+d |> group_by(grupo) |> summarise(n = n(), mediana = median(valor))
+prueba <- d |> kruskal_test(valor ~ grupo)
+prueba
+d |> kruskal_effsize(valor ~ grupo)
+if (prueba[["p"]] < alfa)
+  print(d |> pairwise_wilcox_test(valor ~ grupo, p.adjust.method = "holm"))
+```
+
+## friedman_test
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(rstatix)
+# cambiar
+datos <- read.csv2("datos.csv")
+id <- "id"
+cols <- c("A", "B", "C")
+alfa <- 0.05
+
+# ejecutar
+d <- datos |>
+  pivot_longer(all_of(cols), names_to = "grupo", values_to = "valor") |>
+  mutate(grupo = factor(grupo), id = factor(.data[[id]])) |>
+  arrange(grupo, id) |>
+  as.data.frame()
+prueba <- d |> friedman_test(valor ~ grupo | id)
+prueba
+d |> friedman_effsize(valor ~ grupo | id)
+if (prueba[["p"]] < alfa)
+  print(d |> pairwise_wilcox_test(valor ~ grupo, paired = TRUE, p.adjust.method = "holm"))
+```
+
+## Transformaciones: log, Box-Cox, Tukey
+
+```{r}
+library(dplyr)
+library(rstatix)
+library(car)
+library(rcompanion)
+# cambiar
+datos <- read.csv2("datos.csv")
+d <- data.frame(grupo = factor(datos[["grupo"]]), valor = datos[["valor"]])
+
+# ejecutar
+d[["log"]] <- log(d[["valor"]])
+bc <- powerTransform(lm(valor ~ grupo, data = d))
+summary(bc)
+d[["boxcox"]] <- bcPower(d[["valor"]], bc[["lambda"]])
+d[["tukey"]] <- transformTukey(d[["valor"]], plotit = FALSE)
+
+d |> group_by(grupo) |> shapiro_test(log)
+d |> levene_test(log ~ grupo)
+d |> anova_test(log ~ grupo)       # dos grupos: d |> t_test(log ~ grupo, detailed = TRUE)
+```
+
+## Poder y tamaño de muestra
+
+```{r}
+library(pwr)
+library(rstatix)
+library(WebPower)
+library(exact2x2)
+# dejar sin escribir lo que se busca (n, d, power, sig.level)
+
+# z
+pwr.norm.test(d = 0.4, sig.level = 0.05, power = 0.8, alternative = "two.sided")
+# t
+pwr.t.test(d = 0.5, sig.level = 0.05, power = 0.8, type = "two.sample")  # "one.sample" "paired"
+pwr.t2n.test(n1 = 30, n2 = 25, d = 0.5, sig.level = 0.05)
+datos <- read.csv2("datos.csv")
+datos |> cohens_d(valor ~ grupo, var.equal = FALSE)
+# proporciones
+pwr.p.test(h = ES.h(0.8, 0.7), n = 100, sig.level = 0.05)
+pwr.2p.test(h = ES.h(0.18, 0.13), sig.level = 0.05, power = 0.8)
+pwr.2p2n.test(h = ES.h(0.18, 0.13), n1 = 25, n2 = 30, sig.level = 0.05)
+# anova
+pwr.anova.test(k = 3, f = 0.25, sig.level = 0.05, power = 0.8)
+wp.rmanova(n = NULL, ng = 1, nm = 3, f = 0.5, nscor = 0.77, alpha = 0.05,
+           power = 0.9, type = 1)
+# chi cuadrado
+pwr.chisq.test(w = 0.3, df = 2, sig.level = 0.05, power = 0.8)
+ES.w1(c(0.5, 0.3, 0.2), c(0.4, 0.35, 0.25))
+ES.w2(matrix(c(0.2, 0.3, 0.3, 0.2), nrow = 2))
+# fisher y mcnemar
+power2x2(0.10, 0.40, n0 = 6, n1 = 11)
+ss2x2(0.10, 0.40, power = 0.8)
+powerPaired2x2(0.10, 0.25, npairs = 50)
+```
+
+## Alfa, beta y gráfico de las dos distribuciones
+
+```{r}
+library(ggpubr)
+# cambiar
+mu0 <- 60
+mu_real <- 55.6
+sigma <- 12
+n <- 36
+alfa <- 0.05
+
+# ejecutar
+SE <- sigma / sqrt(n)
+inf <- qnorm(alfa / 2, mu0, SE)
+sup <- qnorm(1 - alfa / 2, mu0, SE)
+beta <- pnorm(sup, mu_real, SE) - pnorm(inf, mu_real, SE)
+c(inferior = inf, superior = sup, beta = beta, poder = 1 - beta)
+
+g <- ggplot() + xlim(min(mu0, mu_real) - 4 * SE, max(mu0, mu_real) + 4 * SE) +
+  theme_pubr() +
+  stat_function(fun = dnorm, args = list(mean = mu0, sd = SE)) +
+  stat_function(fun = dnorm, args = list(mean = mu_real, sd = SE), linetype = "dashed") +
+  geom_vline(xintercept = c(inf, sup), colour = "red")
+print(g)
+```
+
+## Distribuciones
+
+```{r}
+pnorm(25, 20, 3)
+qnorm(0.95, 20, 3)
+pt(2.1, df = 14, lower.tail = FALSE)
+pchisq(5.99, df = 2, lower.tail = FALSE)
+pf(3.1, 2, 27, lower.tail = FALSE)
+dbinom(3, 10, 0.2)
+dgeom(4, 0.2)
+dnbinom(4, 2, 0.2)
+dpois(2, 3)
+```

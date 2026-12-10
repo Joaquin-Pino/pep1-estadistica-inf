@@ -1,0 +1,33 @@
+library(dplyr)
+library(tidyr)
+library(ggpubr)
+library(rstatix)
+
+# ================= DATOS =================
+ancho <- data.frame(id = 1:15,
+  A = c(17.7,16.5,22.4,23.6,26.1,25.1,21.6,20.4,20.7,23.5,28.9,19.6,16.8,14.1,17.5),
+  B = c(19.9,18.0,21.9,25.3,28.8,27.4,24.3,22.0,23.9,27.3,28.2,19.1,19.0,15.0,18.1),
+  C = c(14.8,14.5,21.4,25.6,27.8,30.3,22.1,19.6,21.0,24.2,28.4,18.2,15.5,8.5,12.8))
+# datos <- read.csv2("datos.csv")
+# ancho <- datos[, c("id", "A", "B", "C")]          # primero el identificador
+# si viene largo (id, grupo, valor):
+# ancho <- as.data.frame(pivot_wider(datos, names_from = grupo, values_from = valor))
+alfa <- 0.05
+
+# ================= CODIGO ================
+names(ancho)[1] <- "id"
+cols <- names(ancho)[-1]
+d <- ancho |>
+  pivot_longer(all_of(cols), names_to = "grupo", values_to = "valor") |>
+  mutate(grupo = factor(grupo, levels = cols), id = factor(id)) |>
+  arrange(grupo, id) |>
+  as.data.frame()
+pares <- combn(cols, 2)
+dif <- do.call(rbind, lapply(1:ncol(pares), function(i)
+  data.frame(par = paste(pares[1, i], pares[2, i], sep = "-"),
+             dif = ancho[[pares[1, i]]] - ancho[[pares[2, i]]])))
+print(ggqqplot(dif, x = "dif", facet.by = "par"))
+dif |> group_by(par) |> shapiro_test(dif)
+d |> group_by(grupo) |> summarise(n = n(), media = mean(valor), var = var(valor))
+anova_test(data = d, dv = valor, wid = id, within = grupo, detailed = TRUE)
+d |> pairwise_t_test(valor ~ grupo, paired = TRUE, p.adjust.method = "holm", detailed = TRUE)

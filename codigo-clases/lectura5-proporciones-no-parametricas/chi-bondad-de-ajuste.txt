@@ -1,0 +1,17 @@
+# ================= DATOS =================
+obs <- c(C = 17, Java = 9, Python = 14, Ruby = 10, Otro = 5)
+# datos <- read.csv2("datos.csv")
+# obs <- table(datos[["columna"]])
+referencia <- c(236, 78, 204, 76, 66)     # mismo orden que obs (conteos o proporciones)
+alfa <- 0.05
+
+# ================= CODIGO ================
+p0 <- referencia / sum(referencia)
+prueba <- chisq.test(obs, p = p0)
+prueba
+prueba[["expected"]]
+if (prueba[["p.value"]] < alfa) {
+  p <- sapply(seq_along(obs), function(i)
+    chisq.test(c(obs[i], sum(obs[-i])), p = c(p0[i], 1 - p0[i]))[["p.value"]])
+  print(data.frame(categoria = names(obs), p = p, holm = p.adjust(p, "holm"), BH = p.adjust(p, "BH")))
+}

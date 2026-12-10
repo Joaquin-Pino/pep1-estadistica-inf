@@ -1,0 +1,21 @@
+library(ggpubr)
+
+# ================= DATOS =================
+A <- c(22.5, 19.3, 22.2, 22.5, 23.6, 24.1, 23.0, 25.3, 24.3, 25.5)
+B <- c(23.4, 30.9, 24.6, 23.6, 23.7, 22.4, 21.2, 22.7, 22.6)
+d <- data.frame(grupo = factor(rep(c("A","B"), c(length(A), length(B)))),
+                valor = c(A, B))
+# datos <- read.csv2("datos.csv")
+# d <- data.frame(grupo = factor(datos[["columna_grupo"]]), valor = datos[["columna_valor"]])
+
+d0 <- 0
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ================= CODIGO ================
+x <- d[d$grupo == levels(d$grupo)[1], "valor"]
+y <- d[d$grupo == levels(d$grupo)[2], "valor"]
+print(ggqqplot(d, x = "valor", facet.by = "grupo"))
+shapiro.test(x)
+shapiro.test(y)
+t.test(x, y, paired = FALSE, mu = d0, alternative = alternativa, conf.level = 1 - alfa)

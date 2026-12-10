@@ -1,0 +1,494 @@
+
+#===== 10.1.1 Transformación lineal =====
+# Crear las temperaturas máximas [°C] de una semana en dos ciudades
+# (datos ficticios).
+ciudad_A <- c(24.1, 26.3, 25.8, 23.9, 27.2, 28.0, 25.5)
+ciudad_B <- c(21.4, 22.8, 23.5, 20.9, 24.1, 23.3, 22.0)
+
+# Convertir las temperaturas a grados Fahrenheit
+ciudad_A_F <- 1.8 * ciudad_A + 32
+ciudad_B_F <- 1.8 * ciudad_B + 32
+
+# Comparar la media y la desviación estándar de A en las dos escalas
+cat(sprintf("Ciudad A en °C: media = %.3f, desviación estándar = %.3f\n",
+            mean(ciudad_A), sd(ciudad_A)))
+cat(sprintf("Ciudad A en °F: media = %.3f, desviación estándar = %.3f\n",
+            mean(ciudad_A_F), sd(ciudad_A_F)))
+
+# Aplicar la prueba t para muestras independientes en las dos escalas
+prueba_C <- t.test(ciudad_A, ciudad_B)
+prueba_F <- t.test(ciudad_A_F, ciudad_B_F)
+cat(sprintf("\nPrueba t en °C: t = %.3f, p = %.3f\n",
+            prueba_C[["statistic"]], prueba_C[["p.value"]]))
+cat(sprintf("Prueba t en °F: t = %.3f, p = %.3f\n",
+            prueba_F[["statistic"]], prueba_F[["p.value"]]))
+
+#===== 10.1.2 Transformación logarítmica =====
+Attaching package: 'MASS'
+
+The following object is masked from 'package:dplyr':
+
+    select
+
+#===== 10.1.2 Transformación logarítmica =====
+library(dplyr)
+library(ggpubr)
+library(MASS)
+library(tibble)
+
+# Usaremos el conjunto de datos "Animals" con el peso promedio del cuerpo y cerebro de
+# 28 especies de animales terrestres. Cambiamos gramos a kilos para mayor facilidad.
+datos <- Animals |> rename(Peso_cuerpo = body) |>
+                    mutate(Peso_cerebro = round(brain / 1000, 4)) |> 
+                    rownames_to_column(var = "Animal") |>
+                    dplyr::select(Animal, Peso_cuerpo, Peso_cerebro)
+
+# Aplicar transformación logarítmica en base e (no hay valores nulos ni negativos)
+datos <- datos |> mutate(Peso_cuerpo_ln = log(Peso_cuerpo)) |>
+                  mutate(Peso_cerebro_ln = log(Peso_cerebro))
+
+#===== 10.1.2 Transformación logarítmica =====
+# Crear histogramas para el peso cerebral antes y después de la transformación logarítmica
+h1 <- gghistogram(datos, x = "Peso_cerebro", bins = 10,
+                  xlab = "Peso del cerebro [kg]", ylab = "Frecuencia",
+                  color = "steelblue", fill = "steelblue", alpha = 0.7)
+h2 <- gghistogram(datos, x = "Peso_cerebro_ln", bins = 10,
+                  xlab = "Log- nat. del peso del cerebro [kg]", ylab = "Frecuencia",
+                  color = "steelblue", fill = "steelblue", alpha = 0.7)
+
+# Crear gráficos de dispersión para la relación entre peso corporal y peso del
+# cerebro, antes y después de aplicar la transformación logarítmica.
+g1 <- ggscatter(datos, x = "Peso_cuerpo", y = "Peso_cerebro",
+                color = "steelblue", alpha = 0.7, 
+                xlab = "Peso corporal [kg]", ylab = "Peso del cerebro [kg]")
+g2 <- ggscatter(datos, x = "Peso_cuerpo_ln", y = "Peso_cerebro_ln",
+                color = "steelblue", xlab = "Log. nat. del peso corporal [kg]",
+                ylab = "Log. nat. del peso\ndel cerebro [kg]")
+g2 <- g2 + scale_y_continuous(breaks = seq(-8, 2, 2))
+
+# Preparar los gráficos de dispersión para formar una sola figura
+pls <- list(h1, h2, g1, g2)
+subtits <- c("A", "B", "C", "D")
+pls <- mapply(function(g, l) g + labs(subtitle = l), pls, subtits, SIMPLIFY = FALSE)
+tema <- function(g) g + theme(text = element_text(size = 9),
+                              plot.subtitle = element_text(face = "bold",
+                                                           colour = "steelblue", size = 12))
+pls <- lapply(pls, tema)
+
+# Crear una única figura, darle un título y mostrarla
+grafico  <- ggarrange(plotlist = pls, nrow = 2, ncol = 2, align = "hv")
+texto <- "Efecto de la transformación logarítmica"
+titulo  <- text_grob(texto, face = "bold", size = 14)
+grafico <- annotate_figure(grafico, top = titulo)
+print(grafico)
+
+#===== 10.1.3 Escalera de potencias de Tukey =====
+library(ggpubr)
+library(rcompanion)
+
+# Crear estructura con los datos a partir de la serie de tiempo (objeto "ts")
+# definida en el conjunto de datos "uspop".
+Año <- as.numeric(time(uspop))
+Poblacion <- as.numeric(window(uspop))
+datos <- data.frame(Año, Poblacion)
+
+# Obtener un histograma y gráfico de dispersión de la población por año
+# con los datos originales.
+ho <- gghistogram(datos, x = "Poblacion", bins = 7,
+                  xlab = "Población (millones)", ylab = "Frecuencia",
+                  color = "steelblue", fill = "steelblue", alpha = 0.7)
+ho <- ho + theme(axis.title = element_text(size = rel(0.9)),
+                 axis.text = element_text(size = rel(0.8)))
+go <- ggscatter(datos, x = "Año", y = "Poblacion", color = "steelblue", alpha = 0.7,
+                xlab = "Año", ylab = "Población (millones)")
+go <- go + theme(axis.title = element_text(size = rel(0.9)),
+                 axis.text = element_text(size = rel(0.8)))
+
+# Unir y mostrar el histograma y el gráfico de dispersión 
+plot_original  <- ggarrange(ho, go, ncol = 2, nrow = 1, labels = "AUTO",
+                            font.label = list(color ="steelblue"))
+texto <- "Histograma de la población y población por año"
+titulo  <- text_grob(texto, face = "bold", size = 14)
+plot_original <- annotate_figure(plot_original, top = titulo)
+print(plot_original)
+
+#===== 10.1.3 Escalera de potencias de Tukey =====
+# Aplicar transformación para diferentes escalas de Tukey
+exp_2neg <- -1 / (datos[["Poblacion"]] ** 2)
+exp_1neg <- -1 / datos[["Poblacion"]]
+exp_1div2neg <- -1 / sqrt(datos[["Poblacion"]])
+exp_0 <- log(datos[["Poblacion"]])
+exp_1div2pos <- sqrt(datos[["Poblacion"]])
+exp_2pos <- datos[["Poblacion"]] ** 2
+
+# Unir datos transformados en una matriz de datos
+datos_tuk <- data.frame(Año, exp_2neg, exp_1neg, exp_1div2neg,
+                       exp_0, exp_1div2pos, exp_2pos)
+
+# Crear gráficos de dispersión para población/año usando los datos
+# transformados con distintas escalas de Tukey.
+gt1 <- ggscatter(datos_tuk, x = "Año", y = "exp_2neg", color = "steelblue", alpha = 0.7)
+gt2 <- ggscatter(datos_tuk, x = "Año", y = "exp_1neg", color = "steelblue", alpha = 0.7)
+gt3 <- ggscatter(datos_tuk, x = "Año", y = "exp_1div2neg", color = "steelblue", alpha = 0.7)
+gt4 <- ggscatter(datos_tuk, x = "Año", y = "exp_0", color = "steelblue", alpha = 0.7)
+gt5 <- ggscatter(datos_tuk, x = "Año", y = "exp_1div2pos", color = "steelblue", alpha = 0.7)
+gt6 <- ggscatter(datos_tuk, x = "Año", y = "exp_2pos", color = "steelblue", alpha = 0.7)
+
+# Preparar los gráficos de dispersión para formar una sola figura
+gts <- list(gt1, gt2, gt3, gt4, gt5, gt6)
+gts <- lapply(gts, function(g) g + ylab("Población transformada"))
+exps <- c("-2", "-1", "-1/2", "0", "1/2", "2")
+subtits <- sapply(exps, function(e) bquote(lambda == .(e), where = list(e = e)))
+gts <- mapply(function(g, l) g + labs(subtitle = l), gts, subtits, SIMPLIFY = FALSE)
+tema <- function(g) g + theme(text = element_text(size = 8),
+                              plot.subtitle = element_text(face = "bold",
+                                                           colour = "steelblue", size = 10))
+gts <- lapply(gts, tema)
+
+# Crear una única figura, darle un título y mostrarla
+plot_tr  <- ggarrange(plotlist = gts, ncol = 3, nrow = 2, align = "hv")
+texto <- "Población transformada por año (Tukey)"
+titulo  <- text_grob(texto, face = "bold", size = 14)
+plot_tr <- annotate_figure(plot_tr, top = titulo)
+print(plot_tr)
+
+#===== 10.1.3 Escalera de potencias de Tukey =====
+# Buscar el lambda de la escalera de Tukey entre -1 y 1, con un paso de 0,001
+lambda_tk <- transformTukey(datos[["Poblacion"]], start = -1, end = 1,
+                            int = 0.001, plotit = FALSE, returnLambda = TRUE)
+
+#===== 10.1.4 Transformaciones Box-Cox =====
+library(car)
+library(ggpubr)
+
+# Crear la matriz de datos a partir de la serie de tiempo (objeto "ts")
+# definida en el conjunto de datos "uspop".
+Año <- as.numeric(time(uspop))
+Poblacion <- as.numeric(window(uspop))
+datos_bc <- data.frame(Año, Poblacion)
+
+# Estimar el lambda de la transformación Box-Cox por máxima verosimilitud
+bc <- powerTransform(datos_bc[["Poblacion"]])
+print(round(summary(bc)[["result"]], 3))
+
+#===== 10.1.4 Transformaciones Box-Cox =====
+# Aplicar la transformación con el lambda estimado
+lambda_bc <- bc[["lambda"]]
+datos_bc[["Boxcox"]] <- bcPower(datos_bc[["Poblacion"]], lambda_bc)
+
+# Crear gráficos de los datos transformados con el lambda estimado
+h_bc <- gghistogram(datos_bc, x = "Boxcox", bins = 7,
+                    color = "steelblue", fill = "steelblue", alpha = 0.7,
+                    xlab = "Población transformada", ylab = "Frecuencia")
+q_bc <- ggqqplot(datos_bc, x = "Boxcox", color = "steelblue",
+                 xlab = "Cuantil teórico", ylab = "Población transformada")
+g_bc <- ggscatter(datos_bc, x = "Año", y = "Boxcox",
+                  color = "steelblue", alpha = 0.7,
+                  xlab = "Año", ylab = "Población transformada")
+plot_bc <- ggarrange(h_bc, q_bc, g_bc, ncol = 3, nrow = 1, align = "hv",
+                     labels = "AUTO",
+                     font.label = list(size = 10, color = "steelblue"))
+print(plot_bc)
+
+#===== 10.1.5 Pruebas con datos transformados =====
+library(car)
+library(dplyr)
+library(ggpubr)
+library(rstatix)
+library(tibble)
+
+# Obtener el precio [miles de dólares] de los modelos con tracción delantera
+# o trasera, y su logaritmo natural.
+datos_au <- MASS::Cars93 |>
+  filter(DriveTrain %in% c("Front", "Rear")) |>
+  mutate(Traccion = factor(DriveTrain, levels = c("Rear", "Front"),
+                           labels = c("Trasera", "Delantera")),
+         Log_precio = log(Price)) |>
+  dplyr::select(Traccion, Precio = Price, Log_precio)
+
+# Graficar las distribuciones antes y después de la transformación
+h_au <- gghistogram(datos_au, x = "Precio", bins = 8, facet.by = "Traccion",
+                    color = "steelblue", fill = "steelblue", alpha = 0.7,
+                    xlab = "Precio [miles de dólares]", ylab = "Frecuencia")
+h_log <- gghistogram(datos_au, x = "Log_precio", bins = 8,
+                     facet.by = "Traccion", color = "steelblue",
+                     fill = "steelblue", alpha = 0.7,
+                     xlab = "Logaritmo del precio", ylab = "Frecuencia") +
+  scale_x_continuous(breaks = 2:4)
+plot_au <- ggarrange(h_au, h_log, ncol = 2, nrow = 1, labels = "AUTO",
+                     font.label = list(size = 10, color = "steelblue"))
+print(plot_au)
+
+#===== 10.1.5 Pruebas con datos transformados =====
+# Estimar un solo lambda de Box-Cox para los dos grupos, a partir del modelo
+# con la tracción como variable independiente.
+bc_au <- powerTransform(lm(Precio ~ Traccion, data = datos_au))
+print(round(summary(bc_au)[["result"]], 3))
+
+#===== 10.1.5 Pruebas con datos transformados =====
+# Revisar la normalidad de cada grupo y la igualdad de varianzas, en la
+# escala transformada.
+normalidad_au <- datos_au |> group_by(Traccion) |>
+  shapiro_test(Log_precio) |>
+  mutate(across(c(statistic, p), ~ num(., digits = 3)))
+cat("\nPrueba de Shapiro-Wilk en cada grupo (datos transformados)\n")
+cat("----------------------------------------------------------\n")
+print(normalidad_au)
+levene_au <- datos_au |> levene_test(Log_precio ~ Traccion) |>
+  mutate(across(c(statistic, p), ~ num(., digits = 3)))
+cat("\nPrueba de Levene (datos transformados)\n")
+cat("--------------------------------------\n")
+print(levene_au)
+
+# Comparar los dos grupos con la prueba t en la escala logarítmica, y llevar
+# la diferencia y su intervalo de vuelta con exp(): la razón entre las
+# medias geométricas de los precios con tracción trasera y delantera.
+prueba_au <- datos_au |>
+  t_test(Log_precio ~ Traccion, var.equal = TRUE, detailed = TRUE) |>
+  mutate(razon = exp(estimate), razon_inf = exp(conf.low),
+         razon_sup = exp(conf.high)) |>
+  dplyr::select(statistic, df, p, razon, razon_inf, razon_sup) |>
+  mutate(across(c(statistic, razon, razon_inf, razon_sup), ~ num(., digits = 3)))
+cat("\nPrueba t para muestras independientes (datos transformados)\n")
+cat("-----------------------------------------------------------\n")
+print(prueba_au)
+
+#===== 10.1.5 Pruebas con datos transformados =====
+# Contrastar si la mediana del precio con tracción delantera supera 15 mil
+# dólares: la prueba t para una muestra con el logaritmo de 15 como valor
+# nulo, y la estimación y el límite inferior de su intervalo, llevados de
+# vuelta con exp().
+prueba_del <- datos_au |> filter(Traccion == "Delantera") |>
+  t_test(Log_precio ~ 1, mu = log(15), alternative = "greater",
+         detailed = TRUE) |>
+  mutate(mediana = exp(estimate), mediana_inf = exp(conf.low)) |>
+  dplyr::select(statistic, df, p, mediana, mediana_inf) |>
+  mutate(across(c(statistic, p, mediana, mediana_inf), ~ num(., digits = 3)))
+cat("\nPrueba t para una muestra (tracción delantera)\n")
+cat("----------------------------------------------\n")
+print(prueba_del)
+
+#===== 10.2.2 Prueba de suma de rangos de Wilcoxon =====
+library(dplyr)
+library(pwr)
+library(rstatix)
+library(tibble)
+
+# Crear la matriz de datos en formato largo: el índice de usabilidad que dio
+# cada participante a la interfaz que evaluó.
+Interfaz_A <- c(2.7, 6.6, 1.6, 5.1, 3.7, 6.1, 5.0, 1.4, 1.8, 1.5, 3.0, 5.3)
+Interfaz_B <- c(5.0, 1.4, 5.6, 4.6, 6.7, 2.7, 1.3, 6.3, 3.7, 1.3, 6.8)
+Interfaz <- c(rep("A", length(Interfaz_A)), rep("B", length(Interfaz_B)))
+datos_int <- data.frame(Interfaz = factor(Interfaz),
+                        Indice = c(Interfaz_A, Interfaz_B))
+
+# Definir el nivel de significación
+alfa_int <- 0.05
+
+# Evaluar si las dispersiones difieren, con la prueba de Fligner-Killeen
+cat("Prueba de Fligner-Killeen\n")
+cat("-------------------------\n")
+print(fligner.test(Indice ~ Interfaz, data = datos_int))
+
+#===== 10.2.2.3 Prueba de suma de rangos de Wilcoxon en R =====
+# Aplicar la prueba de suma de rangos de Wilcoxon
+prueba_int <- datos_int |>
+  wilcox_test(Indice ~ Interfaz, alternative = "two.sided",
+              detailed = TRUE, conf.level = 1 - alfa_int) |>
+  dplyr::select(group1, group2, n1, n2, statistic, p,
+                estimate, conf.low, conf.high) |>
+  mutate(across(c(p, estimate, conf.low, conf.high), ~ num(., digits = 3)))
+cat("Prueba de suma de rangos de Wilcoxon\n")
+cat("------------------------------------\n")
+print(prueba_int, width = Inf)
+
+# Calcular el tamaño del efecto
+efecto_int <- datos_int |> wilcox_effsize(Indice ~ Interfaz) |>
+  mutate(effsize = num(effsize, digits = 3))
+cat("\nTamaño del efecto\n")
+cat("-----------------\n")
+print(efecto_int)
+
+#===== 10.2.2.4 Poder y tamaño de la muestra =====
+# Planificar: participantes por interfaz para detectar un efecto mediano con
+# la prueba t, y corregidos por la eficiencia relativa mínima de la prueba.
+plan_int <- pwr.t.test(d = 0.5, sig.level = alfa_int, power = 0.80,
+                       type = "two.sample", alternative = "two.sided")
+n_t <- ceiling(plan_int[["n"]])
+n_w <- ceiling(plan_int[["n"]] / 0.864)
+cat("\nParticipantes por interfaz con la prueba t:", n_t, "\n")
+cat("Con la prueba de Wilcoxon:", n_w, "\n")
+
+#===== 10.2.3.1 Prueba de rangos con signo de Wilcoxon en R =====
+library(dplyr)
+library(ggpubr)
+library(rstatix)
+library(tibble)
+
+# Crear la matriz de datos en formato largo: el porcentaje de pruebas que
+# superó el código que generó cada asistente para cada módulo.
+Asistente_A <- c(97.2, 97.9, 87.6, 93.9, 89.3, 91.6, 94.1, 96.0, 97.0, 93.3)
+Asistente_B <- c(97.4, 97.5, 86.8, 90.9, 89.0, 87.8, 92.0, 93.0, 96.1, 90.0)
+datos_ia <- data.frame(Modulo = factor(rep(1:10, 2)),
+                       Asistente = factor(rep(c("A", "B"), each = 10)),
+                       Porcentaje = c(Asistente_A, Asistente_B))
+
+# Graficar las diferencias A - B de cada módulo
+dif_ia <- data.frame(Diferencia = Asistente_A - Asistente_B)
+h_ia <- gghistogram(dif_ia, x = "Diferencia", binwidth = 0.5,
+                    color = "steelblue", fill = "steelblue", alpha = 0.7,
+                    xlab = "Diferencia A - B", ylab = "Frecuencia")
+q_ia <- ggqqplot(dif_ia, x = "Diferencia", color = "steelblue",
+                 xlab = "Cuantil teórico", ylab = "Diferencia A - B")
+plot_ia <- ggarrange(h_ia, q_ia, ncol = 2, nrow = 1, labels = "AUTO",
+                     font.label = list(size = 10, color = "steelblue"))
+print(plot_ia)
+
+# Definir el nivel de significación
+alfa_ia <- 0.05
+
+# Aplicar la prueba de rangos con signo de Wilcoxon (A - B, unilateral)
+prueba_ia <- datos_ia |>
+  wilcox_test(Porcentaje ~ Asistente, paired = TRUE,
+              alternative = "greater", detailed = TRUE,
+              conf.level = 1 - alfa_ia) |>
+  dplyr::select(group1, group2, n1, statistic, p,
+                estimate, conf.low, conf.high) |>
+  mutate(across(c(p, estimate, conf.low), ~ num(., digits = 3)))
+cat("Prueba de rangos con signo de Wilcoxon\n")
+cat("--------------------------------------\n")
+print(prueba_ia, width = Inf)
+
+# Calcular el tamaño del efecto
+efecto_ia <- datos_ia |>
+  wilcox_effsize(Porcentaje ~ Asistente, paired = TRUE,
+                 alternative = "greater") |>
+  mutate(effsize = num(effsize, digits = 3))
+cat("\nTamaño del efecto\n")
+cat("-----------------\n")
+print(efecto_ia)
+
+#===== 10.3.1 Prueba de Kruskal-Wallis =====
+library(dplyr)
+library(ggpubr)
+library(pwr)
+library(rstatix)
+library(tibble)
+
+# Crear la matriz de datos en formato largo: el tiempo [s] de la secuencia de
+# operaciones join en cada base de datos, según el criterio que la optimizó.
+A <- c(95, 36, 58, 11, 56, 77, 49, 9, 11, 29, 28, 13)
+B <- c(22, 63, 26, 20, 24, 23, 23, 24, 53)
+C <- c(39, 77, 26, 34, 26, 26, 8, 49, 28, 40, 64, 7, 11, 7)
+D <- c(14, 8, 15, 10, 20, 6, 10, 13)
+Criterio <- c(rep("A", length(A)), rep("B", length(B)),
+              rep("C", length(C)), rep("D", length(D)))
+datos_joins <- data.frame(Criterio = factor(Criterio),
+                          Tiempo = c(A, B, C, D))
+
+# Definir el nivel de significación
+alfa_joins <- 0.05
+
+# Graficar los tiempos de cada criterio
+cajas_joins <- ggboxplot(datos_joins, x = "Criterio", y = "Tiempo",
+                         color = "steelblue", fill = "steelblue",
+                         alpha = 0.3, add = "jitter",
+                         xlab = "Criterio", ylab = "Tiempo [s]")
+print(cajas_joins)
+
+# Evaluar las condiciones de ANOVA: normalidad de cada grupo y homocedasticidad
+normalidad <- datos_joins |> group_by(Criterio) |> shapiro_test(Tiempo) |>
+  mutate(across(c(statistic, p), ~ num(., digits = 3)))
+cat("Prueba de Shapiro-Wilk en cada grupo\n")
+cat("------------------------------------\n")
+print(normalidad)
+levene <- datos_joins |> levene_test(Tiempo ~ Criterio) |>
+  mutate(across(c(statistic, p), ~ num(., digits = 3)))
+cat("\nPrueba de Levene\n")
+cat("----------------\n")
+print(levene)
+
+# Evaluar si las dispersiones difieren, con la prueba de Fligner-Killeen
+cat("\nPrueba de Fligner-Killeen\n")
+cat("-------------------------\n")
+print(fligner.test(Tiempo ~ Criterio, data = datos_joins))
+
+#===== 10.3.1.1 Prueba de Kruskal-Wallis en R =====
+# Aplicar la prueba de Kruskal-Wallis y calcular el tamaño del efecto
+prueba_joins <- datos_joins |> kruskal_test(Tiempo ~ Criterio) |>
+  mutate(across(c(statistic, p), ~ num(., digits = 3)))
+cat("Prueba de Kruskal-Wallis\n")
+cat("------------------------\n")
+print(prueba_joins)
+efecto_joins <- datos_joins |> kruskal_effsize(Tiempo ~ Criterio) |>
+  mutate(effsize = num(effsize, digits = 3))
+cat("\nTamaño del efecto\n")
+cat("-----------------\n")
+print(efecto_joins)
+
+#===== 10.3.1.1 Prueba de Kruskal-Wallis en R =====
+# Comparar los pares con la prueba de suma de rangos de Wilcoxon, ajustando
+# con Holm y con Benjamini y Hochberg.
+pares_joins <- datos_joins |>
+  pairwise_wilcox_test(Tiempo ~ Criterio, p.adjust.method = "holm") |>
+  mutate(p.BH = p.adjust(p, method = "BH")) |>
+  dplyr::select(group1, group2, n1, n2, statistic, p, p.Holm = p.adj, p.BH) |>
+  mutate(across(c(p, p.Holm, p.BH), ~ num(., digits = 4)))
+cat("\nPruebas de suma de rangos por pares\n")
+cat("-----------------------------------\n")
+print(pares_joins, width = Inf)
+
+#===== 10.3.1.1 Prueba de Kruskal-Wallis en R =====
+# Planificar: bases de datos por criterio para detectar un efecto mediano con
+# ANOVA, y corregidas por la eficiencia relativa mínima de la prueba.
+plan_joins <- pwr.anova.test(k = 4, f = 0.25, sig.level = alfa_joins,
+                             power = 0.80)
+n_anova <- ceiling(plan_joins[["n"]])
+n_kw <- ceiling(plan_joins[["n"]] / 0.864)
+cat("\nBases de datos por criterio con ANOVA:", n_anova, "\n")
+cat("Con la prueba de Kruskal-Wallis:", n_kw, "\n")
+
+#===== 10.3.2.1 Prueba de Friedman en R =====
+library(dplyr)
+library(rstatix)
+library(tibble)
+
+# Crear la matriz de datos en formato largo: el índice de usabilidad que dio
+# cada participante a cada interfaz.
+A <- c(3.6, 4.2, 3.5, 3.2, 3.6, 3.5, 3.3, 3.5, 4.1, 3.7, 4.0, 3.5, 3.3,
+       3.4, 3.6)
+B <- c(4.4, 5.0, 4.3, 3.6, 4.5, 4.2, 3.9, 4.3, 4.8, 4.5, 4.8, 4.2, 3.7,
+       4.0, 4.5)
+C <- c(4.9, 5.0, 4.7, 3.2, 5.0, 4.6, 3.6, 4.9, 5.0, 5.0, 5.0, 4.4, 3.2,
+       3.7, 4.9)
+datos_fri <- data.frame(Participante = factor(rep(1:15, 3)),
+                        Interfaz = factor(rep(c("A", "B", "C"), each = 15)),
+                        Indice = c(A, B, C))
+
+# Definir el nivel de significación
+alfa_fri <- 0.01
+
+# Aplicar la prueba de Friedman y calcular el tamaño del efecto
+prueba_fri <- datos_fri |> friedman_test(Indice ~ Interfaz | Participante) |>
+  mutate(across(c(statistic, p), ~ num(., digits = 3)))
+cat("Prueba de Friedman\n")
+cat("------------------\n")
+print(prueba_fri)
+efecto_fri <- datos_fri |>
+  friedman_effsize(Indice ~ Interfaz | Participante) |>
+  mutate(effsize = num(effsize, digits = 3))
+cat("\nTamaño del efecto\n")
+cat("-----------------\n")
+print(efecto_fri)
+
+# Comparar los pares con la prueba de rangos con signo de Wilcoxon,
+# ajustando con Holm y con Benjamini y Hochberg.
+pares_fri <- datos_fri |>
+  pairwise_wilcox_test(Indice ~ Interfaz, paired = TRUE,
+                       p.adjust.method = "holm") |>
+  mutate(p.BH = p.adjust(p, method = "BH")) |>
+  dplyr::select(group1, group2, n1, statistic, p, p.Holm = p.adj, p.BH) |>
+  mutate(across(c(p, p.Holm, p.BH), ~ num(., digits = 4)))
+cat("\nPruebas de rangos con signo por pares\n")
+cat("-------------------------------------\n")
+print(pares_fri, width = Inf)

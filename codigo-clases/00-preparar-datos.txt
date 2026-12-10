@@ -1,0 +1,74 @@
+# ============================================================
+# PREPARAR LOS DATOS (copiar solo el bloque que se necesite)
+# ============================================================
+library(dplyr)
+library(tidyr)
+
+# Archivo de ejemplo (en la prueba se usa el archivo que entreguen)
+write.csv2(data.frame(id = 1:6,
+                      zona = c("Norte", "Sur", "Norte", "Sur", "Norte", "Sur"),
+                      antes = c(12.5, 11.8, 12.9, 12.1, 13.0, 11.5),
+                      despues = c(12.0, 11.7, 12.2, 11.9, 12.4, 11.6)),
+           "ejemplo.csv", row.names = FALSE)
+
+# ---- 1. LEER ----
+# read.csv2: columnas separadas por ";" y decimales con ","
+# read.csv : columnas separadas por "," y decimales con "."
+datos <- read.csv2("ejemplo.csv")
+
+# Revisar SIEMPRE: nombres, tipos y valores
+head(datos)
+str(datos)                 # un número leído como texto = se usó el lector equivocado
+unique(datos[["zona"]])    # cómo están escritos los grupos
+
+# ---- 2. FILTRAR FILAS Y ELEGIR COLUMNAS ----
+norte <- datos |> filter(zona == "Norte")
+varios <- datos |> filter(zona %in% c("Norte", "Sur"), antes > 12)
+x <- norte[["antes"]]      # extraer una columna como vector
+dos <- datos |> dplyr::select(id, antes, despues)  # dplyr:: evita choques con MASS
+
+# ---- 3. CREAR COLUMNAS ----
+datos <- datos |> mutate(mejora = antes - despues,            # diferencia pareada
+                         exito = ifelse(mejora >= 0.3, 1, 0), # dicotómica
+                         zona = factor(zona))                 # categórica
+
+# ---- 4. ANCHO -> LARGO (una fila por observación) ----
+# Se usa en ANOVA, Kruskal, Friedman y t_test de rstatix
+largo <- datos |>
+  dplyr::select(id, antes, despues) |>
+  pivot_longer(c("antes", "despues"), names_to = "momento", values_to = "tiempo") |>
+  mutate(id = factor(id), momento = factor(momento))
+
+# ---- 5. LARGO -> ANCHO (para calcular diferencias por caso) ----
+ancho <- largo |> pivot_wider(names_from = momento, values_from = tiempo)
+
+# ---- 6. GRUPOS DE DISTINTO TAMAÑO DESDE VECTORES ----
+A <- c(5, 6, 7, 8)
+B <- c(4, 5, 6)
+grupos <- data.frame(grupo = factor(c(rep("A", length(A)), rep("B", length(B)))),
+                     valor = c(A, B))
+
+# ---- 7. RESUMIR POR GRUPO ----
+grupos |> group_by(grupo) |>
+  summarise(n = n(), media = mean(valor), mediana = median(valor), desv = sd(valor))
+
+# ---- 8. TABLAS DE CONTINGENCIA ----
+tabla <- table(datos[["zona"]], datos[["exito"]])   # desde datos crudos
+print(tabla)
+manual <- matrix(c(10, 5, 3, 12), nrow = 2, byrow = TRUE,   # desde conteos
+                 dimnames = list(grupo = c("A", "B"), resultado = c("si", "no")))
+print(manual)
+
+# ---- 9. TEXTO (A/R, Si/No) A 1/0 ----
+resp <- data.frame(id = 1:3, e1 = c("A", "R", "A"), e2 = c("R", "R", "A"))
+resp <- resp |> mutate_at(c("e1", "e2"), ~ ifelse(. == "A", 1, 0))
+print(resp)
+
+# ---- 10. MUESTRA ALEATORIA (si el enunciado pide semilla) ----
+set.seed(123)                      # poner la semilla justo antes de muestrear
+muestra <- datos |> slice_sample(n = 4)
+print(muestra)
+
+# ---- 11. DATOS FALTANTES ----
+colSums(is.na(datos))
+datos <- na.omit(datos)

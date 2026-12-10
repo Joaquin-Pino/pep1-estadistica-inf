@@ -1,0 +1,313 @@
+---
+title: "EP04 - Inferencia no paramétrica con frecuencias"
+output: html_document
+date: "2026-10-15"
+lang: es
+---
+
+```{r opciones-globales, include=FALSE}
+# Mostrar las salidas sin el prefijo "##"
+knitr::opts_chunk$set(comment = NA)
+```
+
+```{r carga-librerias, message=FALSE, warning=FALSE}
+# Cargar los paquetes de la lectura 5
+library(dplyr)          # mutate_at()
+library(tidyr)          # pivot_longer()
+library(rcompanion)     # pairwiseMcnemar()
+library(RVAideMemoire)  # cochran.qtest()
+
+# Fijar el nivel de significación para todas las preguntas
+alfa <- 0.05
+
+# Evitar la notación científica en los valores p escritos en el texto
+options(scipen = 6)
+```
+
+Una prueba ómnibus (chi-cuadrado, Q de Cochran) lleva *post hoc* solo si rechaza H0.
+
+# Pregunta 1
+
+Se realiza un estudio sobre las preferencias de consumo de dos tipos de chocolate, “Chocolate Blanco” y “Chocolate Negro”, entre dos grupos etarios distintos: personas adultas y personas menores de edad (niñas, niños y adolescentes). Después de entrevistar a un total de 15 adultos y 9 menores de edad, se encontró que 7 menores prefieren el chocolate blanco, mientras que 10 personas adultas prefieren el chocolate negro.
+¿El tipo de chocolate preferido está influenciado por el grupo etario de las y los consumidores?
+
+## Respuesta
+
+Se usa la **prueba exacta de Fisher**: se cruzan dos variables dicotómicas (grupo etario y chocolate preferido), se comparan dos **muestras independientes** (adultos y menores son personas distintas, cada una se mide una sola vez, a diferencia de McNemar) en una tabla de 2 × 2, y hay frecuencias esperadas menores que 5, por lo que no corresponde la prueba chi-cuadrado.
+
+### Hipótesis
+
+* H0: el tipo de chocolate preferido es independiente del grupo etario (no hay asociación).
+* H1: el tipo de chocolate preferido está relacionado con el grupo etario (hay asociación).
+
+La prueba es bilateral, porque se pregunta si hay asociación, sin una dirección fijada de antemano.
+
+### Verificación de las condiciones
+
+```{r pregunta1-tabla}
+# Armar la tabla de 2 x 2 con las frecuencias del enunciado
+tabla1 <- matrix(c(5, 10,
+                   7,  2),
+                 nrow = 2, byrow = TRUE,
+                 dimnames = list(grupo = c("adultos", "menores"),
+                                 preferencia = c("blanco", "negro")))
+print(tabla1)
+
+# Calcular las frecuencias esperadas bajo independencia (justifican usar Fisher)
+esperadas1 <- outer(rowSums(tabla1), colSums(tabla1)) / sum(tabla1)
+print(esperadas1)
+
+# Mostrar la proporción de cada preferencia dentro de cada grupo
+proporciones1 <- prop.table(tabla1, margin = 1)
+print(round(proporciones1, 3))
+```
+
+1. Las dos variables son dicotómicas: grupo etario (adulto o menor) y chocolate (blanco o negro).
+2. Las observaciones deben ser independientes. El enunciado no dice cómo se eligió a las personas, así que **suponemos** que se escogieron al azar y que cada una respondió por separado. Cada persona está en un solo grupo y aporta una sola respuesta, y `r sum(tabla1)` personas son mucho menos del 10 % de las y los consumidores. Si se hubiera entrevistado, por ejemplo, a familias juntas, esta condición no se cumpliría.
+
+La menor frecuencia esperada es `r min(esperadas1)`, menor que 5. Esto no es una condición de la prueba de Fisher, sino la razón para preferirla a la chi-cuadrado.
+
+### Aplicación de la prueba
+
+```{r pregunta1-prueba}
+# Aplicar la prueba exacta de Fisher bilateral
+prueba1 <- fisher.test(tabla1, alternative = "two.sided")
+print(prueba1)
+```
+
+### Conclusión
+
+Con un nivel de significación de `r alfa`, no se rechaza H0 (valor p = `r round(prueba1$p.value, 3)`; razón de *odds* = `r round(prueba1$estimate, 3)`, IC 95 % [`r round(prueba1$conf.int[1], 3)`; `r round(prueba1$conf.int[2], 3)`]). No hay evidencia suficiente de que el chocolate preferido esté relacionado con el grupo etario, aunque en la muestra prefieren el chocolate blanco el `r round(100 * proporciones1["adultos", "blanco"])` % de los adultos y el `r round(100 * proporciones1["menores", "blanco"])` % de los menores. La razón de *odds* es el tamaño del efecto: la chance de preferir chocolate blanco en adultos se estima en `r round(prueba1$estimate, 2)` veces la de los menores, pero su intervalo contiene el 1.
+
+No corresponde un procedimiento *post hoc*: en una tabla de 2 × 2 hay una sola comparación.
+
+# Pregunta 2
+
+Se llevó a cabo una encuesta para investigar si hay una distribución homogénea de pasatiempos favoritos entre dos grupos de personas: hombres y mujeres. Se seleccionaron aleatoriamente 30 parejas, cada una formada por un hombre y una mujer, y se preguntó a ambos integrantes por su pasatiempo favorito, obteniéndose que entre los hombres 4 prefieren actividades relacionadas con la lectura, 20 con el deporte y 6 con música, mientras que entre las mujeres 14 se inclinan por actividades relacionadas con la lectura, 7 con el deporte y 9 con música.
+¿Existe evidencia suficiente para concluir que la distribución de los pasatiempos favoritos es la misma entre hombres y mujeres?
+
+## Respuesta
+
+La prueba que el enunciado pide es la **chi-cuadrado de homogeneidad**: se compara la distribución de una variable categórica con tres categorías (lectura, deporte y música) entre dos poblaciones (hombres y mujeres), con una muestra de cada una.
+
+Sin embargo, las 60 personas se seleccionaron en 30 parejas, así que la respuesta de un integrante puede depender de la del otro. Esto rompe la independencia que exige la prueba (ver la pregunta incógnita, al final). Se aplica igual, con esa advertencia, porque solo se conocen los totales por sexo y no las respuestas de cada pareja.
+
+### Hipótesis
+
+* H0: hombres y mujeres tienen la misma distribución del pasatiempo favorito (las mismas proporciones de lectura, deporte y música).
+* H1: la distribución del pasatiempo favorito es distinta entre hombres y mujeres (al menos en una categoría las proporciones difieren).
+
+### Verificación de las condiciones
+
+```{r pregunta2-tabla}
+# Armar la tabla de 2 x 3 con las frecuencias del enunciado
+tabla2 <- matrix(c( 4, 20, 6,
+                   14,  7, 9),
+                 nrow = 2, byrow = TRUE,
+                 dimnames = list(sexo = c("hombres", "mujeres"),
+                                 pasatiempo = c("lectura", "deporte", "musica")))
+print(tabla2)
+
+# Calcular la prueba y revisar las frecuencias esperadas antes de usar el resultado
+prueba2 <- chisq.test(tabla2)
+print(prueba2$expected)
+
+# Mostrar la proporción de cada pasatiempo dentro de cada sexo
+proporciones2 <- prop.table(tabla2, margin = 1)
+print(round(proporciones2, 3))
+```
+
+1. Cada persona declara un único pasatiempo, así que se cuenta en una sola celda.
+2. Debe haber al menos 5 observaciones esperadas en cada celda. La menor es `r min(prueba2$expected)`, así que se cumple.
+3. Independencia: las parejas se seleccionaron al azar y se supone que 30 parejas son menos del 10 % de la población de parejas, de modo que las parejas son independientes entre sí. Pero cada pareja aporta un hombre y una mujer, por lo que las muestras de hombres y de mujeres **no son independientes** entre sí. **Esta condición no se cumple.**
+
+### Aplicación de la prueba
+
+```{r pregunta2-prueba}
+# Mostrar el resultado de la prueba ómnibus
+print(prueba2)
+```
+
+### Procedimiento *post hoc*
+
+La prueba chi-cuadrado es ómnibus y aquí rechaza H0, así que hace falta un *post hoc* para saber en qué pasatiempos difieren hombres y mujeres. Como en la lectura, cada categoría se compara contra el resto en una tabla de 2 × 2, con chi-cuadrado sin la corrección de Yates, y los valores p se ajustan con el método de Holm.
+
+```{r pregunta2-post-hoc}
+# Construir, para cada pasatiempo, la tabla 2 x 2 de ese pasatiempo contra el resto
+pasatiempos <- colnames(tabla2)
+tablas_ph <- lapply(1:length(pasatiempos), function(i) cbind(tabla2[, i], rowSums(tabla2[, -i])))
+
+# Aplicar las pruebas, sin corrección de continuidad
+pruebas_ph <- lapply(tablas_ph, chisq.test, correct = FALSE)
+
+# Verificar la condición en cada comparación (si fuera menor que 5, usar fisher.test)
+min_esperadas_ph <- sapply(pruebas_ph, function(p) min(p$expected))
+
+# Ajustar los valores p con Holm y reunir los resultados
+p_valores <- sapply(pruebas_ph, function(p) p$p.value)
+resultado_ph <- data.frame(pasatiempo = pasatiempos,
+                           hombres = round(proporciones2["hombres", ], 3),
+                           mujeres = round(proporciones2["mujeres", ], 3),
+                           min_esperada = min_esperadas_ph,
+                           p = signif(p_valores, 3),
+                           p_Holm = signif(p.adjust(p_valores, method = "holm"), 3))
+print(resultado_ph, row.names = FALSE)
+```
+
+Todas las comparaciones tienen frecuencias esperadas de al menos 5, así que no fue necesario usar la prueba exacta de Fisher.
+
+### Conclusión
+
+Con un nivel de significación de `r alfa`, se rechaza H0 (χ²(`r prueba2$parameter`) = `r round(prueba2$statistic, 2)`; valor p = `r round(prueba2$p.value, 3)`): la distribución del pasatiempo favorito sería distinta entre hombres y mujeres. Según el *post hoc* con ajuste de Holm:
+
+* **Deporte:** difieren (p ajustado = `r signif(resultado_ph$p_Holm[2], 2)`); es más frecuente en hombres (`r round(100 * proporciones2["hombres", "deporte"])` %) que en mujeres (`r round(100 * proporciones2["mujeres", "deporte"])` %).
+* **Lectura:** difieren (p ajustado = `r signif(resultado_ph$p_Holm[1], 2)`); es más frecuente en mujeres (`r round(100 * proporciones2["mujeres", "lectura"])` %) que en hombres (`r round(100 * proporciones2["hombres", "lectura"])` %).
+* **Música:** no hay evidencia suficiente de una diferencia (p ajustado = `r signif(resultado_ph$p_Holm[3], 2)`).
+
+**Pero no podemos confiar en esta conclusión**, porque la prueba supone muestras independientes y aquí están emparejadas.
+
+# Pregunta 3
+
+Una investigación reciente en un laboratorio de Kanto se enfocó en analizar el efecto de una nueva técnica de entrenamiento en el rendimiento del ataque inicial de criaturas Pokémon. Para ello, se seleccionaron aleatoriamente 20 criaturas y se registró su poder de ataque inicial. Luego, a este grupo se le sometió al entrenamiento nuevo y, al finalizar, se le registraron nuevamente los niveles de ataque inicial. Los resultados se presentan a continuación:
+
+* 2 criaturas tenían un nivel bajo de ataque antes y después del entrenamiento.
+* 15 criaturas con nivel bajo de ataque inicial mostraron un aumento en su ataque después del entrenamiento.
+* 2 criaturas mantuvieron un alto nivel de ataque antes y después del entrenamiento.
+* La otra criatura mostró un nivel alto de ataque inicial, pero se redujo después del entrenamiento.
+
+¿Hay evidencia de que el nuevo entrenamiento tiene un efecto significativo en el rendimiento del ataque inicial de las criaturas Pokémon?
+
+## Respuesta
+
+Se usa la **prueba de McNemar**: la variable es dicotómica (ataque bajo o alto) y se mide dos veces en las mismas 20 criaturas, antes y después, por lo que son datos apareados en una tabla de 2 × 2.
+
+### Hipótesis
+
+* H0: en la población de criaturas, los cambios de ataque bajo a alto son tan frecuentes como los de alto a bajo (el entrenamiento no cambia el nivel de ataque inicial).
+* H1: en la población de criaturas, los cambios en un sentido son más frecuentes que en el otro.
+
+### Verificación de las condiciones
+
+```{r pregunta3-tabla}
+# Armar la tabla de antes (filas) contra después (columnas)
+tabla3 <- matrix(c(2, 15,
+                   1,  2),
+                 nrow = 2, byrow = TRUE,
+                 dimnames = list(antes = c("bajo", "alto"),
+                                 despues = c("bajo", "alto")))
+print(tabla3)
+
+# Contar solo los casos que cambian
+b <- tabla3["bajo", "alto"]
+c_cambios <- tabla3["alto", "bajo"]
+cat("Cambios (b + c):", b + c_cambios, "\n")
+```
+
+1. La variable es dicotómica y se mide dos veces en las mismas criaturas.
+2. Las criaturas se seleccionaron al azar y se supone que 20 son menos del 10 % de la población, así que lo que ocurre con una no influye en otra.
+3. Hay b = `r b` cambios de bajo a alto y c = `r c_cambios` de alto a bajo: b + c = `r b + c_cambios` > 10, así que se puede usar la aproximación de la prueba.
+
+### Aplicación de la prueba
+
+```{r pregunta3-prueba}
+# Aplicar McNemar sin corrección de continuidad (por omisión R la aplica)
+prueba3 <- mcnemar.test(tabla3, correct = FALSE)
+print(prueba3)
+```
+
+### Conclusión
+
+Con un nivel de significación de `r alfa`, se rechaza H0 (χ²(`r prueba3$parameter`) = `r round(prueba3$statistic, 2)`; valor p = `r signif(prueba3$p.value, 3)`): hay evidencia de un cambio en el nivel de ataque inicial luego del entrenamiento. De las `r b + c_cambios` criaturas que cambiaron de nivel, `r b` pasaron de ataque bajo a alto y solo `r c_cambios` de alto a bajo, así que el cambio va en el sentido de un mayor rendimiento.
+
+No corresponde un procedimiento *post hoc*, porque hay una sola comparación.
+
+# Pregunta 4
+
+Una agencia de marketing desea determinar si hay una diferencia significativa en la efectividad de tres estrategias publicitarias utilizadas para promocionar un nuevo producto. Para ello, se ha recopilado información de personas que fueron expuestas a las tres estrategias publicitarias, registrando si mostraron una aceptación (A) o rechazo (R) a cada una de ellas.
+¿Qué puede concluir la agencia de marketing sobre la efectividad de las estrategias publicitarias para promover el nuevo producto?
+Indicación: obtengan la muestra de 50 personas del archivo "EPO4 Datos.csv", que se adjunta a esta tarea, usando la semilla 122.
+
+## Respuesta
+
+Se usa la **prueba Q de Cochran**: la respuesta es dicotómica (aceptación o rechazo) y cada persona responde a las tres estrategias, así que son tres mediciones apareadas de los mismos casos (cada persona es un bloque).
+
+### Hipótesis
+
+* H0: la proporción de personas que aceptan es la misma con las tres estrategias.
+* H1: la proporción de personas que aceptan es distinta con al menos una de las estrategias.
+
+### Datos
+
+```{r pregunta4-datos}
+# Leer el archivo (separado por ";")
+datos <- read.csv2("EP04 Datos.csv")
+
+# Obtener la muestra de 50 personas con la semilla pedida
+set.seed(122)
+muestra <- datos[sample(nrow(datos), 50), ]
+
+# Codificar la respuesta como 1 (acepta) o 0 (rechaza), en formato ancho
+estrategias <- c("estrategia_1", "estrategia_2", "estrategia_3")
+datos_anchos <- data.frame(id = muestra$id, 1 * (muestra[estrategias] == "A"))
+
+# Pasar a formato largo: una fila por persona y estrategia
+datos_largos <- datos_anchos |>
+  pivot_longer(all_of(estrategias), names_to = "estrategia", values_to = "resultado") |>
+  mutate_at(c("id", "estrategia"), as.factor)
+
+# Mostrar la proporción de aceptación de cada estrategia
+proporciones4 <- colMeans(datos_anchos[, estrategias])
+print(proporciones4)
+```
+
+### Verificación de las condiciones
+
+1. La variable de respuesta es dicotómica (aceptación o rechazo).
+2. La variable independiente (la estrategia) es categórica, con tres niveles.
+3. Los bloques son independientes entre sí. Las respuestas de una misma persona no lo son (por eso es un bloque), pero las `r nrow(muestra)` personas se eligieron al azar y son el `r round(100 * nrow(muestra) / nrow(datos), 1)` % de las `r nrow(datos)` del archivo, menos del 10 %.
+4. Tamaño de la muestra: n · k = `r nrow(muestra)` · `r length(estrategias)` = `r nrow(muestra) * length(estrategias)` ≥ 24.
+
+### Aplicación de la prueba
+
+```{r pregunta4-prueba}
+# Aplicar la prueba Q de Cochran con la persona como bloque
+prueba_qc <- cochran.qtest(resultado ~ estrategia | id, data = datos_largos, alpha = alfa)
+print(prueba_qc)
+```
+
+Las comparaciones por pares que agrega `cochran.qtest()` usan otra prueba (de los signos) y otro ajuste (fdr), así que no se usan.
+
+### Procedimiento *post hoc*
+
+La prueba es ómnibus y rechaza H0, pero no indica qué estrategias difieren. Se aplica la prueba de McNemar a los 3 pares, sin corrección de continuidad y con ajuste de Holm.
+
+```{r pregunta4-post-hoc}
+# Verificar la condición de McNemar en cada par: cambios (b + c) > 10
+pares <- combn(estrategias, 2)
+cambios <- apply(pares, 2, function(p) sum(datos_anchos[[p[1]]] != datos_anchos[[p[2]]]))
+print(data.frame(par = paste(pares[1, ], pares[2, ], sep = " - "), cambios))
+
+# Aplicar McNemar por pares con la corrección de Holm
+post_hoc <- pairwiseMcnemar(resultado ~ estrategia | id,
+                            data = datos_largos,
+                            test = "mcnemar", correct = FALSE, method = "holm")
+print(post_hoc)
+```
+
+Los tres pares tienen más de 10 cambios, así que se cumple la condición.
+
+### Conclusión
+
+Con un nivel de significación de `r alfa`, se rechaza H0 (Q(`r prueba_qc$parameter`) = `r round(prueba_qc$statistic, 2)`; valor p = `r signif(prueba_qc$p.value, 2)`): la proporción de personas que aceptan no es la misma con las tres estrategias.
+
+El *post hoc* con ajuste de Holm muestra que la estrategia 2 tiene mayor aceptación (`r round(100 * proporciones4["estrategia_2"])` %) que la estrategia 1 (`r round(100 * proporciones4["estrategia_1"])` %; p ajustado = `r signif(post_hoc$Pairwise$p.adjust[1], 3)`) y que la estrategia 3 (`r round(100 * proporciones4["estrategia_3"])` %; p ajustado = `r signif(post_hoc$Pairwise$p.adjust[3], 3)`). No hay evidencia suficiente de una diferencia entre las estrategias 1 y 3 (p ajustado = `r signif(post_hoc$Pairwise$p.adjust[2], 3)`). Se recomienda a la agencia usar la **estrategia 2** para promover el nuevo producto.
+
+# Pregunta incógnita
+
+**Enunciado con el problema:** la pregunta 2, la encuesta de pasatiempos.
+
+**Condición que falla y por qué:** la independencia de las observaciones. No se eligió a hombres y mujeres por separado, sino 30 parejas, y se preguntó a ambos integrantes. Quienes forman una pareja pueden compartir o influirse en sus pasatiempos, así que las dos muestras están emparejadas.
+
+**Consecuencia:** la prueba chi-cuadrado de homogeneidad supone muestras independientes. Como no lo son, no se puede confiar en su valor p, en el rechazo de H0 ni en el *post hoc*. No basta con aceptar que la condición "no se cumple totalmente". Al ser datos apareados, la prueba que correspondía era otra, que requiere las respuestas de cada pareja y no solo los totales por sexo.
+
+**Cambio en el diseño:** seleccionar al azar, y por separado, 30 hombres y 30 mujeres que no formen parejas entre sí, y preguntar a cada persona individualmente. Así la respuesta de una persona no queda ligada a la de ninguna persona del otro grupo, las dos muestras son independientes y la prueba de homogeneidad es válida. Aumentar el número de parejas no resolvería el problema.

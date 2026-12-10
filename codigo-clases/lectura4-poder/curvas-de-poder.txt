@@ -1,0 +1,26 @@
+library(pwr)
+library(ggpubr)
+
+# ================= DATOS =================
+mu0 <- 60
+mu_real <- 55.6
+sigma <- 12
+n <- 36
+alfa <- 0.05
+poder_deseado <- 0.90
+alternativa <- "two.sided"
+
+# ================= CODIGO ================
+d <- (mu_real - mu0) / sigma
+medias <- seq(mu0 - sigma, mu0 + sigma, length.out = 200)
+p_media <- sapply((medias - mu0) / sigma, function(i)
+  pwr.norm.test(d = i, n = n, sig.level = alfa, alternative = alternativa)[["power"]])
+print(ggline(data.frame(medias, p_media), x = "medias", y = "p_media", plot_type = "l", numeric.x.axis = TRUE))
+alfas <- seq(0.001, 0.15, 0.001)
+p_alfa <- sapply(alfas, function(i)
+  pwr.norm.test(d = d, n = n, sig.level = i, alternative = alternativa)[["power"]])
+print(ggline(data.frame(alfas, p_alfa), x = "alfas", y = "p_alfa", plot_type = "l", numeric.x.axis = TRUE))
+ns <- 2:(4 * n)
+p_n <- sapply(ns, function(i)
+  pwr.norm.test(d = d, n = i, sig.level = alfa, alternative = alternativa)[["power"]])
+print(ggline(data.frame(ns, p_n), x = "ns", y = "p_n", plot_type = "l", numeric.x.axis = TRUE))

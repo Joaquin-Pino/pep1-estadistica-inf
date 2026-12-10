@@ -1,0 +1,15 @@
+library(pwr)
+library(WebPower)
+
+# ================= DATOS =================
+k <- 3
+f <- 0.25
+eta2 <- 0.06
+alfa <- 0.05
+poder_deseado <- 0.80
+epsilon <- 0.77
+
+# ================= CODIGO ================
+sqrt(eta2 / (1 - eta2))
+pwr.anova.test(k = k, f = f, sig.level = alfa, power = poder_deseado)
+wp.rmanova(n = NULL, ng = 1, nm = k, f = f, nscor = epsilon, alpha = alfa, power = poder_deseado, type = 1)

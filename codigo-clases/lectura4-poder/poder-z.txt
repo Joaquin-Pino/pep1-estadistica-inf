@@ -1,0 +1,27 @@
+library(pwr)
+library(ggpubr)
+
+# ================= DATOS =================
+mu0 <- 60
+mu_real <- 55.6
+sigma <- 12
+n <- 36
+alfa <- 0.05
+poder_deseado <- 0.90
+alternativa <- "two.sided"
+
+# ================= CODIGO ================
+SE <- sigma / sqrt(n)
+d <- (mu_real - mu0) / sigma
+critico_inf <- qnorm(alfa / 2, mu0, SE)
+critico_sup <- qnorm(1 - alfa / 2, mu0, SE)
+beta <- pnorm(critico_sup, mu_real, SE) - pnorm(critico_inf, mu_real, SE)
+c(inferior = critico_inf, superior = critico_sup, beta = beta, poder = 1 - beta)
+pwr.norm.test(d = d, n = n, sig.level = alfa, alternative = alternativa)
+tam <- pwr.norm.test(d = d, sig.level = alfa, power = poder_deseado, alternative = alternativa)
+ceiling(tam[["n"]])
+g <- ggplot() + xlim(min(mu0, mu_real) - 4 * SE, max(mu0, mu_real) + 4 * SE) + theme_pubr() +
+  stat_function(fun = dnorm, args = list(mean = mu0, sd = SE)) +
+  stat_function(fun = dnorm, args = list(mean = mu_real, sd = SE), linetype = "dashed") +
+  geom_vline(xintercept = c(critico_inf, critico_sup), colour = "red")
+print(g)

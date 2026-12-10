@@ -1,0 +1,23 @@
+library(ggpubr)
+library(tidyr)
+
+# ================= DATOS =================
+ancho <- data.frame(id = 1:15,
+  A = c(17.7,16.5,22.4,23.6,26.1,25.1,21.6,20.4,20.7,23.5,28.9,19.6,16.8,14.1,17.5),
+  B = c(19.9,18.0,21.9,25.3,28.8,27.4,24.3,22.0,23.9,27.3,28.2,19.1,19.0,15.0,18.1))
+# datos <- read.csv2("datos.csv")
+# ancho <- datos[, c("id", "A", "B")]          # primero el identificador
+# si viene largo (id, grupo, valor):
+# ancho <- as.data.frame(pivot_wider(datos, names_from = grupo, values_from = valor))
+
+d0 <- 0
+alternativa <- "two.sided"
+alfa <- 0.05
+
+# ================= CODIGO ================
+x <- ancho[[2]]
+y <- ancho[[3]]
+dif <- x - y
+print(ggqqplot(dif))
+shapiro.test(dif)
+t.test(x, y, paired = TRUE, mu = d0, alternative = alternativa, conf.level = 1 - alfa)

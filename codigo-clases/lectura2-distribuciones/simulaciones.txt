@@ -1,0 +1,11 @@
+# ================= DATOS =================
+media <- 50; desv <- 10; N <- 10000; n <- 36; repeticiones <- 1000
+set.seed(123)
+
+# ================= CODIGO ================
+poblacion <- rnorm(N, media, desv)
+muestra <- sample(poblacion, 500)
+plot(cumsum(muestra) / seq_along(muestra), type = "l"); abline(h = mean(poblacion), col = "red")
+medias <- replicate(repeticiones, mean(sample(poblacion, n)))
+hist(medias)
+c(mean(medias), sd(medias), sd(poblacion) / sqrt(n))

@@ -1,0 +1,16 @@
+# ================= DATOS =================
+x <- 25; mu <- 20; sigma <- 3; prob_q <- 0.95
+t_obs <- 2.1; gl <- 14; chi_obs <- 5.99; gl_chi <- 2; f_obs <- 3.1; gl1 <- 2; gl2 <- 27
+k <- 3; n <- 10; p <- 0.2; r <- 2; lambda <- 3
+
+# ================= CODIGO ================
+pnorm(x, mu, sigma)
+pnorm(x, mu, sigma, lower.tail = FALSE)
+qnorm(prob_q, mu, sigma)
+pt(t_obs, df = gl, lower.tail = FALSE)
+pchisq(chi_obs, df = gl_chi, lower.tail = FALSE)
+pf(f_obs, gl1, gl2, lower.tail = FALSE)
+dbinom(k, n, p); pbinom(k, n, p)
+dgeom(k, p)
+dnbinom(k, r, p)
+dpois(k, lambda)

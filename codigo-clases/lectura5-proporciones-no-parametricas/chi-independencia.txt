@@ -1,0 +1,22 @@
+# ================= DATOS =================
+tabla <- as.table(rbind(A = c(42, 56, 51, 27, 24),
+                        B = c(25, 24, 27, 15, 9)))
+colnames(tabla) <- c("C", "Java", "Python", "Ruby", "Otro")
+# datos <- read.csv2("datos.csv")
+# tabla <- table(datos[["columna_grupo"]], datos[["columna_categoria"]])
+alfa <- 0.05
+
+# ================= CODIGO ================
+tabla
+prueba <- chisq.test(tabla)
+prueba
+prueba[["expected"]]
+if (prueba[["p.value"]] < alfa) {
+  p <- sapply(1:ncol(tabla), function(i) {
+    t2 <- cbind(tabla[, i], rowSums(tabla[, -i, drop = FALSE]))
+    r <- suppressWarnings(chisq.test(t2, correct = FALSE))
+    if (min(r[["expected"]]) < 5) fisher.test(t2)[["p.value"]] else r[["p.value"]]
+  })
+  print(data.frame(categoria = colnames(tabla), p = p,
+                   holm = p.adjust(p, "holm"), BH = p.adjust(p, "BH")))
+}

@@ -1,0 +1,12 @@
+# ================= DATOS =================
+media <- 527.9; s <- 48; n <- 1600; mu0 <- 525; alfa <- 0.05
+
+# ================= CODIGO ================
+SE <- s / sqrt(n)
+z_critico <- qnorm(alfa / 2, lower.tail = FALSE)
+c(media - z_critico * SE, media + z_critico * SE)
+z <- (media - mu0) / SE
+z
+2 * pnorm(abs(z), lower.tail = FALSE)   # two.sided
+pnorm(z, lower.tail = FALSE)            # greater
+pnorm(z)                                # less

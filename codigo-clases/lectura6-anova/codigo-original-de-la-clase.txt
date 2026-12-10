@@ -1,0 +1,242 @@
+
+#===== 9.2 El ejemplo y las hipótesis =====
+library(DescTools)
+library(dplyr)
+library(ggpubr)
+library(pwr)
+library(rstatix)
+library(tibble)
+library(tidyr)
+
+# Crear la matriz de datos en formato ancho: los tiempos [ms] de las 58
+# instancias de la biblioteca, repartidas al azar entre los algoritmos
+A <- c(22.5, 19.3, 22.2, 22.5, 23.6, 24.1, 23.0, 25.3, 24.3, 25.5,
+       25.8, 24.1, 23.3, 19.2, 20.2, 19.4, 17.1, 18.0, 19.3, 20.3)
+B <- c(23.4, 30.9, 24.6, 23.6, 23.7, 22.4, 21.2, 22.7, 22.6, 22.7,
+       18.2, 25.4, 28.5, 21.7, 25.5, 24.3, 26.1, 21.9, 27.0)
+C <- c(16.6, 19.9, 20.7, 22.8, 23.0, 21.0, 17.7, 22.1, 16.4, 24.2,
+       24.3, 23.7, 21.6, 19.9, 22.6, 23.1, 23.0, 18.5, 25.8)
+datos_anchos_ind <- data.frame(A, B = c(B, NA), C = c(C, NA))
+cat("Datos en formato ancho\n")
+cat("----------------------\n")
+print(datos_anchos_ind)
+
+#===== 9.2 El ejemplo y las hipótesis =====
+library(dplyr)
+library(ggpubr)
+library(rstatix)
+library(tibble)
+library(tidyr)
+library(WebPower)   # carga MASS, que tapa select() de dplyr
+
+# Crear la matriz de datos en formato ancho: una fila por instancia, con los
+# tiempos [ms] que requirió cada algoritmo para resolverla
+Instancia <- 1:15
+A <- c(17.7, 16.5, 22.4, 23.6, 26.1, 25.1, 21.6, 20.4, 20.7, 23.5,
+       28.9, 19.6, 16.8, 14.1, 17.5)
+B <- c(19.9, 18.0, 21.9, 25.3, 28.8, 27.4, 24.3, 22.0, 23.9, 27.3,
+       28.2, 19.1, 19.0, 15.0, 18.1)
+C <- c(14.8, 14.5, 21.4, 25.6, 27.8, 30.3, 22.1, 19.6, 21.0, 24.2,
+       28.4, 18.2, 15.5,  8.5, 12.8)
+datos_anchos_cor <- data.frame(Instancia, A, B, C)
+cat("Datos en formato ancho\n")
+cat("----------------------\n")
+print(datos_anchos_cor)
+
+#===== 9.3 Condiciones =====
+# Llevar los datos a formato largo, sin las celdas vacías: cada fila es una
+# instancia distinta
+datos_largos_ind <- datos_anchos_ind |>
+  pivot_longer(c("A", "B", "C"), names_to = "Algoritmo", values_to = "Tiempo",
+               values_drop_na = TRUE) |>
+  mutate(Instancia = factor(1:n()), Algoritmo = factor(Algoritmo))
+
+# Definir el nivel de significación
+alfa_ind <- 0.05
+
+# Evaluar la condición de normalidad con gráficos Q-Q
+g1_ind <- ggqqplot(datos_largos_ind, x = "Tiempo", color = "Algoritmo",
+                   palette = c("steelblue", "steelblue1", "steelblue4"),
+                   xlab = "Cuantil teórico", ylab = "Cuantil observado")
+g1_ind <- g1_ind + facet_wrap(~ Algoritmo) + rremove("legend")
+print(g1_ind)
+
+#===== 9.3 Condiciones =====
+# Calcular el tamaño, la media y la varianza de cada algoritmo, y las totales
+resumen_ind <- datos_largos_ind |> group_by(Algoritmo) |>
+  summarise(n = n(), Media = mean(Tiempo), Varianza = var(Tiempo))
+total_ind <- datos_largos_ind |>
+  summarise(Algoritmo = "Total", n = n(), Media = mean(Tiempo), Varianza = var(Tiempo))
+resumen_ind <- bind_rows(resumen_ind, total_ind) |>
+  mutate(across(c(Media, Varianza), ~ num(., digits = 3)))
+cat("Resumen de cada algoritmo\n-------------------------\n")
+print(resumen_ind)
+
+#===== 9.3 Condiciones =====
+# Llevar los datos a formato largo, conservando el identificador de la instancia
+datos_largos_cor <- datos_anchos_cor |>
+  pivot_longer(c("A", "B", "C"), names_to = "Algoritmo", values_to = "Tiempo") |>
+  mutate(Instancia = factor(Instancia), Algoritmo = factor(Algoritmo))
+
+# Evaluar la normalidad de las diferencias entre cada par de algoritmos
+diferencias <- datos_anchos_cor |>
+  mutate("B-A" = B - A, "C-A" = C - A, "B-C" = B - C) |>
+  pivot_longer(c("B-A", "C-A", "B-C"), names_to = "Par", values_to = "Diferencia")
+g1_cor <- ggqqplot(diferencias, x = "Diferencia", color = "Par",
+                   palette = c("steelblue", "steelblue1", "steelblue4"),
+                   xlab = "Cuantil teórico", ylab = "Cuantil observado")
+g1_cor <- g1_cor + facet_wrap(~ Par) + rremove("legend")
+print(g1_cor)
+
+# Hay dudas sobre la normalidad de C-A: usar un nivel de significación exigente
+alfa_cor <- 0.01
+
+#===== 9.3 Condiciones =====
+# Calcular el tamaño, la media y la varianza de cada algoritmo, y las totales
+resumen_cor <- datos_largos_cor |> group_by(Algoritmo) |>
+  summarise(n = n(), Media = mean(Tiempo), Varianza = var(Tiempo))
+total_cor <- datos_largos_cor |>
+  summarise(Algoritmo = "Total", n = n(), Media = mean(Tiempo), Varianza = var(Tiempo))
+resumen_cor <- bind_rows(resumen_cor, total_cor) |>
+  mutate(across(c(Media, Varianza), ~ num(., digits = 3)))
+cat("Resumen de cada algoritmo\n-------------------------\n")
+print(resumen_cor)
+
+# Calcular la varianza de cada diferencia, para evaluar la esfericidad
+varianzas <- diferencias |> group_by(Par) |>
+  summarise(Varianza = num(var(Diferencia), digits = 3))
+cat("\nVarianza de cada diferencia\n---------------------------\n")
+print(varianzas)
+
+#===== 9.6 El procedimiento en R =====
+# Obtener la tabla ANOVA con aov()
+aov_ind <- datos_largos_ind |> aov(Tiempo ~ Algoritmo, data = _)
+cat("Tabla ANOVA\n")
+cat("-----------\n")
+print(summary(aov_ind))
+
+# Obtener el mismo resultado, y la prueba de Levene, con rstatix
+cat("\nProcedimiento ANOVA con anova_test()\n")
+cat("-------------------------------------\n")
+anova_ind <- datos_largos_ind |> anova_test(Tiempo ~ Algoritmo, detailed = TRUE)
+print(anova_ind)
+cat("\nPrueba de Levene\n")
+cat("----------------\n")
+print(datos_largos_ind |> levene_test(Tiempo ~ Algoritmo))
+
+#===== 9.6 El procedimiento en R =====
+# Obtener la tabla ANOVA con aov(), separando la variabilidad de las instancias
+aov_cor <- datos_largos_cor |>
+  aov(Tiempo ~ Algoritmo + Error(Instancia / Algoritmo), data = _)
+cat("Tabla ANOVA\n-----------\n")
+print(summary(aov_cor))
+
+# Obtener el mismo resultado, con la esfericidad, con rstatix
+cat("\nProcedimiento ANOVA con anova_test()\n")
+cat("-------------------------------------\n")
+anova_cor <- datos_largos_cor |> anova_test(dv = Tiempo, wid = Instancia,
+                                            within = Algoritmo, detailed = TRUE)
+print(anova_cor)
+
+#===== 9.8 Poder =====
+# Calcular la f de Cohen observada, con las sumas de cuadrados de anova_test()
+f_ind <- sqrt(anova_ind[["SSn"]] / anova_ind[["SSd"]])
+cat("f de Cohen observada:", round(f_ind, 3), "\n")
+
+# Planificar: instancias por algoritmo para detectar un efecto mediano
+cat("\nTamaño de las muestras para un poder de 0,80\n")
+cat("--------------------------------------------\n")
+print(pwr.anova.test(k = 3, f = 0.25, sig.level = alfa_ind, power = 0.80))
+
+#===== 9.8 Poder =====
+# Calcular la f de Cohen observada, con la eta cuadrado parcial y las sumas de
+# cuadrados de anova_test()
+efecto <- anova_cor[["ANOVA"]] |> filter(Effect == "Algoritmo")
+eta2_p <- efecto[["SSn"]] / (efecto[["SSn"]] + efecto[["SSd"]])
+f_cor <- sqrt(eta2_p / (1 - eta2_p))
+cat("f de Cohen observada:", round(f_cor, 3), "\n")
+
+# Planificar otro estudio: instancias para un poder de 0,90, con la esfericidad
+# estimada y el efecto observado aquí, o uno más prudente
+cat("\nInstancias para un poder de 0,90, con el efecto observado\n")
+cat("---------------------------------------------------------\n")
+print(wp.rmanova(n = NULL, ng = 1, nm = 3, f = round(f_cor, 2), nscor = 0.77,
+                 alpha = alfa_cor, power = 0.90, type = 1))
+cat("\nInstancias para un poder de 0,90, con un efecto más prudente\n")
+cat("-----------------------------------------------------------\n")
+print(wp.rmanova(n = NULL, ng = 1, nm = 3, f = 0.5, nscor = 0.77, alpha = alfa_cor,
+                 power = 0.90, type = 1))
+
+#===== 9.9.1 Con muestras independientes =====
+# Comparar los pares con pruebas t, ajustando con Holm y con Benjamini y Hochberg,
+# y con intervalos de confianza corregidos con Bonferroni
+m_ind <- choose(nlevels(datos_largos_ind[["Algoritmo"]]), 2)
+pares_ind <- datos_largos_ind |>
+  pairwise_t_test(Tiempo ~ Algoritmo, pool.sd = FALSE, var.equal = TRUE,
+                  p.adjust.method = "holm", detailed = TRUE,
+                  conf.level = 1 - alfa_ind / m_ind) |>
+  mutate(p.BH = p.adjust(p, method = "BH")) |>
+  dplyr::select(group1, group2, estimate, statistic, df, conf.low, conf.high,
+                p, p.Holm = p.adj, p.BH) |>
+  mutate(across(c(estimate, statistic, conf.low, conf.high, p, p.Holm, p.BH),
+                ~ num(., digits = 3)))
+cat("Pruebas t por pares\n")
+cat("-------------------\n")
+print(pares_ind, width = Inf)
+
+# Aplicar el procedimiento HSD de Tukey
+cat("\nProcedimiento HSD de Tukey\n")
+cat("--------------------------\n")
+tukey <- datos_largos_ind |>
+  tukey_hsd(Tiempo ~ Algoritmo, conf.level = 1 - alfa_ind) |>
+  dplyr::select(group1, group2, estimate, conf.low, conf.high, p.adj) |>
+  mutate(across(c(estimate, conf.low, conf.high, p.adj), ~ num(., digits = 3)))
+print(tukey)
+
+#===== 9.9.1 Con muestras independientes =====
+# barras que no se traslapan indican una diferencia significativa según Tukey
+ms_wg <- anova_ind[["SSd"]] / anova_ind[["DFd"]]
+q <- qtukey(1 - alfa_ind, nmeans = nlevels(datos_largos_ind[["Algoritmo"]]),
+            df = anova_ind[["DFd"]])
+barras <- datos_largos_ind |> group_by(Algoritmo) |>
+  summarise(Media = mean(Tiempo), Mitad = q / 2 * sqrt(ms_wg / n()))
+g2_ind <- ggplot(barras, aes(x = Algoritmo, y = Media)) +
+  geom_pointrange(aes(ymin = Media - Mitad, ymax = Media + Mitad),
+                  color = "steelblue") +
+  labs(y = "Tiempo de ejecución [ms]") + theme_pubr()
+print(g2_ind)
+
+#===== 9.9.1 Con muestras independientes =====
+contrastes <- matrix(c(1, -1,  0,
+                       0,  1, -1,
+                       1, -0.5, -0.5,
+                       -0.5, 1, -0.5), nrow = 3)
+cat("Prueba de Scheffé\n")
+cat("-----------------\n")
+print(ScheffeTest(aov_ind, which = "Algoritmo", contrasts = contrastes,
+                  conf.level = 1 - alfa_ind))
+
+#===== 9.9.2 Con muestras correlacionadas =====
+# Comparar los pares con pruebas t pareadas, ajustando con Holm y con
+# Benjamini y Hochberg, y con intervalos de confianza corregidos con Bonferroni
+m_cor <- choose(nlevels(datos_largos_cor[["Algoritmo"]]), 2)
+pares_cor <- datos_largos_cor |>
+  pairwise_t_test(Tiempo ~ Algoritmo, paired = TRUE,
+                  p.adjust.method = "holm", detailed = TRUE,
+                  conf.level = 1 - alfa_cor / m_cor) |>
+  mutate(p.BH = p.adjust(p, method = "BH")) |>
+  dplyr::select(group1, group2, estimate, statistic, df, conf.low, conf.high,
+                p, p.Holm = p.adj, p.BH) |>
+  mutate(across(c(estimate, statistic, conf.low, conf.high, p, p.Holm, p.BH),
+                ~ num(., digits = 3)))
+cat("Pruebas t pareadas por pares\n")
+cat("----------------------------\n")
+print(pares_cor, width = Inf)
+
+#===== 9.9.2 Con muestras correlacionadas =====
+# Graficar la media de cada diferencia con su intervalo de confianza de Bonferroni
+g2_cor <- ggerrorplot(diferencias, x = "Par", y = "Diferencia", desc_stat = "mean_ci",
+                      ci = 1 - alfa_cor / m_cor, color = "steelblue",
+                      ylab = "Diferencia de tiempo [ms]")
+g2_cor <- g2_cor + geom_hline(yintercept = 0, linetype = "dashed")
+print(g2_cor)

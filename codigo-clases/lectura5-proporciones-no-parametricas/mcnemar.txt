@@ -1,0 +1,16 @@
+# ================= DATOS =================
+set.seed(1)
+ancho <- data.frame(id = 1:40,
+  A = sample(c("si","no"), 40, TRUE, c(0.8, 0.2)),
+  B = sample(c("si","no"), 40, TRUE, c(0.4, 0.6)))
+# datos <- read.csv2("datos.csv")
+# ancho <- datos[, c("id", "A", "B")]          # primero el identificador
+exito <- "si"
+
+# ================= CODIGO ================
+x <- factor(ancho[[2]] == exito, levels = c(FALSE, TRUE))
+y <- factor(ancho[[3]] == exito, levels = c(FALSE, TRUE))
+tabla <- table(x, y)
+tabla
+tabla[1, 2] + tabla[2, 1]
+mcnemar.test(tabla, correct = FALSE)

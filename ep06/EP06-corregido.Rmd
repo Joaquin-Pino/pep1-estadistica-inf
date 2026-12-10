@@ -1,0 +1,562 @@
+---
+title: "EP06-respuesta-equipo-10"
+output: html_document
+lang: es
+---
+
+<!-- Se utilizó Claude Sonnet 5.5 como apoyo en la revisión y corrección de este documento. -->
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.align = "center", dpi = 120)
+```
+
+```{r paquetes}
+library(car)
+library(dplyr)
+library(ggpubr)
+library(rstatix)
+library(tidyr)
+
+datos <- read.csv("EP06 Datos.csv")
+alfa <- 0.05
+```
+
+Orden para decidir: (1) si la escala no es de intervalos iguales, rangos; (2) si los datos positivos son muy asimétricos (tiempos, precios), probar una transformación; (3) si la transformación no arregla las condiciones, rangos.
+
+En todas las preguntas usamos un nivel de significación de 0,05, fijado antes de aplicar las pruebas. Cuando hay post hoc, elegimos de antemano el ajuste de Holm (Benjamini-Hochberg solo como análisis de sensibilidad).
+
+# Pregunta 1
+
+Considerando las instancias con 80 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A y C del algoritmo? Con la semilla 290, saquen 19 instancias para la versión A y 23 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 19 y media 1.769.981; C, n = 23 y media 1.221.597 [ms].
+
+## Obtención de datos
+
+```{r p1-datos}
+f1 <- datos[datos$n.nodos >= 80, ]
+
+set.seed(290)
+i <- sample(nrow(f1), 19 + 23)
+p1.A <- f1$tiempo.A[i[1:19]]
+p1.C <- f1$tiempo.C[i[20:42]]
+
+p1 <- data.frame(Version = factor(c(rep("A", length(p1.A)), rep("C", length(p1.C)))),
+                 Tiempo = c(p1.A, p1.C))
+# Tiempo en minutos, solo para que los gráficos se lean mejor
+p1$Minutos <- p1$Tiempo / 60000
+
+print(p1 |> group_by(Version) |>
+  summarise(n = n(), media = mean(Tiempo), mediana = median(Tiempo)))
+```
+
+## Gráficos
+
+```{r p1-graficos, fig.width=8, fig.height=8}
+g1 <- ggboxplot(p1, x = "Version", y = "Minutos", color = "steelblue", add = "jitter",
+                title = "Tiempo de ejecución, 80 o más nodos",
+                xlab = "Versión", ylab = "Tiempo [min]")
+g2 <- gghistogram(p1, x = "Minutos", bins = 8, facet.by = "Version",
+                  color = "steelblue", fill = "steelblue",
+                  title = "Histogramas del tiempo",
+                  xlab = "Tiempo [min]", ylab = "Frecuencia")
+g3 <- ggqqplot(p1, x = "Minutos", facet.by = "Version", color = "steelblue",
+               title = "Gráficos Q-Q del tiempo",
+               xlab = "Cuantil teórico", ylab = "Tiempo [min]")
+print(ggarrange(g1, g2, g3, nrow = 3))
+```
+
+## Prueba paramétrica que correspondería y sus condiciones
+
+Como son dos muestras independientes y la variable es numérica, correspondería la **prueba t de Student para muestras independientes**. Sus condiciones son:
+
+1. Escala de intervalos iguales: el tiempo en milisegundos es una escala de razón. Se cumple.
+2. Observaciones independientes: las instancias se eligieron al azar y sin reposición, son muchas menos que el 10 % de todas las instancias posibles, y cada una aparece en una sola muestra. Se cumple.
+3. Cada muestra proviene de una población con distribución cercana a la normal.
+4. Varianzas iguales (solo para la versión de Student; la de Welch no la exige).
+
+```{r p1-condiciones}
+print(p1 |> group_by(Version) |> shapiro_test(Tiempo))
+print(p1 |> levene_test(Tiempo ~ Version))
+```
+
+**Decisión:** la prueba t no es confiable. Los tiempos de A se alejan de la normalidad (Shapiro-Wilk: W = 0,849; p = 0,006), con una cola hacia los valores altos (un tiempo sobre 90 minutos) y puntos que se apartan de la recta en el gráfico Q-Q; los de C no (W = 0,936; p = 0,149). Además las varianzas difieren (Levene: F(1, 40) = 10,23; p = 0,003). Welch arreglaría las varianzas, pero no la falta de normalidad.
+
+¿Sirve transformar? Estimamos un solo λ de Box-Cox y revisamos la escala logarítmica:
+
+```{r p1-transformacion}
+bc.p1 <- powerTransform(lm(Tiempo ~ Version, data = p1))
+print(round(summary(bc.p1)[["result"]], 3))
+
+p1$Log.tiempo <- log(p1$Tiempo)
+print(p1 |> group_by(Version) |> shapiro_test(Log.tiempo))
+print(p1 |> levene_test(Log.tiempo ~ Version))
+```
+
+El logaritmo deja de mostrar problemas de normalidad (p = 0,355 en A y p = 0,516 en C), pero las varianzas siguen difiriendo (Levene: p = 0,002), así que preferimos una prueba basada en rangos.
+
+## Prueba basada en rangos que la reemplaza
+
+Usamos la **prueba de suma de rangos de Wilcoxon**.
+
+* H0: con las instancias de 80 o más nodos, los tiempos de ejecución de las versiones A y C tienen la misma distribución.
+* HA: los tiempos de ejecución de una de las versiones tienden a ser mayores que los de la otra.
+
+Verificación de sus condiciones:
+
+1. Las observaciones son independientes, dentro de cada muestra y entre ellas, por lo argumentado arriba. Se cumple.
+2. La escala de medición es al menos ordinal: dos tiempos siempre se pueden ordenar. Se cumple.
+
+¿Podemos hablar de medianas? Solo si las dos distribuciones tuvieran la misma forma.
+
+```{r p1-fligner}
+print(fligner.test(Tiempo ~ Version, data = p1))
+```
+
+La prueba de Fligner-Killeen muestra que las dispersiones difieren (p < 0,001), así que las hipótesis y la conclusión **no** hablan de medianas.
+
+```{r p1-prueba-no-param}
+prueba.p1 <- p1 |> wilcox_test(Tiempo ~ Version, detailed = TRUE,
+                               conf.level = 1 - alfa)
+print(as.data.frame(prueba.p1 |>
+  dplyr::select(n1, n2, statistic, p, estimate, conf.low, conf.high)))
+
+print(p1 |> wilcox_effsize(Tiempo ~ Version))
+```
+
+### Conclusión
+
+La prueba de suma de rangos de Wilcoxon da W = 259 y p = 0,316. Con un nivel de significación de 0,05 no se rechaza la hipótesis nula: no hay evidencia suficiente de que, en instancias con 80 o más nodos, los tiempos de ejecución de una de las versiones A o C tiendan a ser mayores que los de la otra. El tamaño del efecto es pequeño (r = 0,158). La media de A es bastante mayor que la de C en la muestra, pero eso se debe en buena parte a algunas instancias muy lentas de A.
+
+# Pregunta 2
+
+Considerando las instancias con 50 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A, B y C del algoritmo? Con la semilla 714, saquen 15 instancias para la versión A, 14 instancias para la versión B y 12 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 15 y media 1.937.791; B, n = 14 y media 1.118.199; C, n = 12 y media 866.432,8 [ms].
+
+```{r p2-datos}
+f2 <- datos[datos$n.nodos >= 50, ]
+
+set.seed(714)
+i <- sample(nrow(f2), 15 + 14 + 12)
+p2.A <- f2$tiempo.A[i[1:15]]
+p2.B <- f2$tiempo.B[i[16:29]]
+p2.C <- f2$tiempo.C[i[30:41]]
+
+p2 <- data.frame(Version = factor(c(rep("A", length(p2.A)), rep("B", length(p2.B)),
+                                    rep("C", length(p2.C)))),
+                 Tiempo = c(p2.A, p2.B, p2.C))
+p2$Minutos <- p2$Tiempo / 60000
+
+print(p2 |> group_by(Version) |>
+  summarise(n = n(), media = mean(Tiempo), mediana = median(Tiempo)))
+```
+
+```{r p2-graficos, fig.width=8, fig.height=8}
+g1 <- ggboxplot(p2, x = "Version", y = "Minutos", color = "steelblue", add = "jitter",
+                title = "Tiempo de ejecución, 50 o más nodos",
+                xlab = "Versión", ylab = "Tiempo [min]")
+g2 <- gghistogram(p2, x = "Minutos", bins = 7, facet.by = "Version",
+                  color = "steelblue", fill = "steelblue",
+                  title = "Histogramas del tiempo",
+                  xlab = "Tiempo [min]", ylab = "Frecuencia")
+g3 <- ggqqplot(p2, x = "Minutos", facet.by = "Version", color = "steelblue",
+               title = "Gráficos Q-Q del tiempo",
+               xlab = "Cuantil teórico", ylab = "Tiempo [min]")
+print(ggarrange(g1, g2, g3, nrow = 3))
+```
+
+## Prueba paramétrica que correspondería y sus condiciones
+
+Son tres muestras independientes de una variable numérica, así que correspondería **ANOVA de una vía para muestras independientes**. Sus condiciones son:
+
+1. Escala de intervalos iguales: el tiempo es una escala de razón. Se cumple.
+2. Observaciones independientes, dentro de cada grupo y entre grupos: instancias elegidas al azar y sin reposición, menos del 10 % de las posibles, cada una en un solo grupo. Se cumple.
+3. Cada grupo proviene de una población con distribución cercana a la normal.
+4. Homocedasticidad (varianzas iguales).
+
+```{r p2-condiciones}
+print(p2 |> group_by(Version) |> shapiro_test(Tiempo))
+print(p2 |> levene_test(Tiempo ~ Version))
+```
+
+**Decisión:** ANOVA no es confiable con los tiempos tal como están. Los de A se alejan de la normalidad (Shapiro-Wilk: W = 0,869; p = 0,033) y los histogramas y gráficos Q-Q muestran asimetría. La prueba de Levene no muestra evidencia de que las varianzas difieran (F(2, 38) = 2,11; p = 0,136), así que el problema es la normalidad, con grupos pequeños.
+
+## Prueba basada en rangos que la reemplaza
+
+Usamos la **prueba de Kruskal-Wallis**, con post hoc de suma de rangos de Wilcoxon por pares (Holm).
+
+* H0: con las instancias de 50 o más nodos, los tiempos de ejecución tienen la misma distribución con las tres versiones.
+* HA: con al menos una de las versiones, los tiempos tienden a ser mayores o menores que con alguna otra.
+
+Condiciones:
+
+1. Escala al menos ordinal: los tiempos se pueden ordenar. Se cumple.
+2. Observaciones independientes, por lo argumentado arriba. Se cumple.
+3. La variable independiente (versión) tiene al menos dos niveles: tiene tres. Se cumple.
+
+```{r p2-prueba}
+prueba.p2 <- p2 |> kruskal_test(Tiempo ~ Version)
+print(prueba.p2)
+print(p2 |> kruskal_effsize(Tiempo ~ Version))
+```
+
+Como p = 0,012 < 0,05, se rechaza H0 y corresponde el post hoc.
+
+```{r p2-posthoc}
+pares.p2 <- p2 |>
+  pairwise_wilcox_test(Tiempo ~ Version, p.adjust.method = "holm") |>
+  mutate(p.BH = p.adjust(p, method = "BH"))
+print(as.data.frame(pares.p2 |>
+  dplyr::select(group1, group2, n1, n2, statistic, p, p.Holm = p.adj, p.BH)))
+```
+
+### Conclusión
+
+Con un nivel de significación de 0,05, en instancias con 50 o más nodos el tiempo de ejecución no tiene la misma distribución en las tres versiones (H(2) = 8,89; p = 0,012; η²~H~ = 0,181, efecto grande). Según el post hoc con ajuste de Holm, la versión A tiende a tardar más que la C (W = 146; p = 0,016). No hay evidencia suficiente de diferencias entre A y B (p = 0,073) ni entre B y C (p = 0,274). Con Benjamini-Hochberg se llega a lo mismo (A-B queda en p = 0,055, apenas sobre el nivel).
+
+**Otro camino posible (no es nuestra respuesta):** aquí el logaritmo sí deja las condiciones en orden, así que también se podría usar ANOVA sobre log(tiempo). La conclusión hablaría entonces de medias geométricas.
+
+```{r p2-alternativa}
+p2$Log.tiempo <- log(p2$Tiempo)
+print(p2 |> group_by(Version) |> shapiro_test(Log.tiempo))
+print(p2 |> levene_test(Log.tiempo ~ Version))
+print(p2 |> anova_test(Log.tiempo ~ Version))
+```
+
+# Pregunta 3
+
+Considerando las instancias con 50 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A y C del algoritmo? Con la semilla 377, saquen 15 instancias para la versión A y 17 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 15 y media 1.420.777; C, n = 17 y media 877.577,7 [ms].
+
+```{r p3-datos}
+f3 <- datos[datos$n.nodos >= 50, ]
+
+set.seed(377)
+i <- sample(nrow(f3), 15 + 17)
+p3.A <- f3$tiempo.A[i[1:15]]
+p3.C <- f3$tiempo.C[i[16:32]]
+
+p3 <- data.frame(Version = factor(c(rep("A", length(p3.A)), rep("C", length(p3.C)))),
+                 Tiempo = c(p3.A, p3.C))
+p3$Minutos <- p3$Tiempo / 60000
+
+print(p3 |> group_by(Version) |>
+  summarise(n = n(), media = mean(Tiempo), mediana = median(Tiempo)))
+```
+
+```{r p3-graficos, fig.width=8, fig.height=5.5}
+g1 <- gghistogram(p3, x = "Minutos", bins = 7, facet.by = "Version",
+                  color = "steelblue", fill = "steelblue",
+                  title = "Tiempo de ejecución, 50 o más nodos",
+                  xlab = "Tiempo [min]", ylab = "Frecuencia")
+g2 <- ggqqplot(p3, x = "Minutos", facet.by = "Version", color = "steelblue",
+               title = "Gráficos Q-Q del tiempo",
+               xlab = "Cuantil teórico", ylab = "Tiempo [min]")
+print(ggarrange(g1, g2, nrow = 2))
+```
+
+## Prueba paramétrica que corresponde
+
+Correspondería la **prueba t de Student para dos muestras independientes**. Sus condiciones son: escala de intervalos iguales (el tiempo es de razón), independencia (instancias elegidas al azar y sin reposición, menos del 10 % de las posibles, cada una en una sola muestra), normalidad en cada grupo y, para la versión de Student, varianzas iguales.
+
+```{r p3-condiciones}
+print(p3 |> group_by(Version) |> shapiro_test(Tiempo))
+print(p3 |> levene_test(Tiempo ~ Version))
+```
+
+Los tiempos de la versión A se alejan de la normalidad (Shapiro-Wilk: W = 0,743; p < 0,001). La prueba de Levene no muestra evidencia de que las varianzas difieran (F(1, 30) = 1,59; p = 0,217), pero la falta de normalidad, con muestras de 15 y 17 instancias, basta para no aplicar la prueba t en la escala original.
+
+## Resolución con transformación
+
+```{r p3-tr-lambda}
+# Un solo lambda para las dos versiones
+bc.p3 <- powerTransform(lm(Tiempo ~ Version, data = p3))
+print(round(summary(bc.p3)[["result"]], 3))
+```
+
+El λ estimado de Box-Cox es 0,008, muy cercano a 0, con un intervalo de 95 % de confianza de [-0,400; 0,416] que contiene el 0 y no el 1. Por eso usamos el **logaritmo** como transformación.
+
+```{r p3-tr-condiciones, fig.width=8, fig.height=5.5}
+p3$Log.tiempo <- log(p3$Tiempo)
+
+print(p3 |> group_by(Version) |> shapiro_test(Log.tiempo))
+print(p3 |> levene_test(Log.tiempo ~ Version))
+
+g1 <- ggboxplot(p3, x = "Version", y = "Log.tiempo", color = "steelblue", add = "jitter",
+                title = "log(tiempo)",
+                xlab = "Versión", ylab = "log(tiempo [ms])")
+g2 <- ggqqplot(p3, x = "Log.tiempo", facet.by = "Version", color = "steelblue",
+               title = "Gráficos Q-Q del logaritmo del tiempo",
+               xlab = "Cuantil teórico", ylab = "log(tiempo [ms])")
+print(ggarrange(g1, g2, ncol = 2, widths = c(1, 2)))
+```
+
+Con los datos transformados se cumplen las condiciones de la prueba t: las muestras siguen siendo independientes, Shapiro-Wilk no muestra evidencia de que se aparten de la normalidad (p = 0,488 en A y p = 0,333 en C) y Levene no muestra evidencia de que las varianzas difieran (F(1, 30) = 0,133; p = 0,718).
+
+### Hipótesis después de la transformación
+
+Sea μ~A~ la media del logaritmo del tiempo de ejecución de la versión A, y μ~C~ la de la versión C, en instancias con 50 o más nodos (grupos independientes).
+
+* H0: la media del logaritmo del tiempo es la misma con las versiones A y C (μ~A~ = μ~C~).
+* HA: la media del logaritmo del tiempo es distinta con las versiones A y C (μ~A~ ≠ μ~C~).
+
+```{r p3-trans-prueba}
+prueba.p3.tr <- p3 |>
+  t_test(Log.tiempo ~ Version, var.equal = TRUE, detailed = TRUE,
+         conf.level = 1 - alfa) |>
+  mutate(razon = exp(estimate), razon.inf = exp(conf.low), razon.sup = exp(conf.high))
+print(as.data.frame(prueba.p3.tr |>
+  dplyr::select(statistic, df, p, razon, razon.inf, razon.sup)))
+
+print(as.data.frame(p3 |> group_by(Version) |>
+  summarise(media.geometrica = exp(mean(Log.tiempo)))))
+```
+
+### Conclusión
+
+La prueba t sobre el logaritmo del tiempo da t(30) = 1,32 y p = 0,196. Con un nivel de significación de 0,05 no se rechaza la hipótesis nula: no hay evidencia suficiente de que, en instancias con 50 o más nodos, los tiempos de ejecución de las versiones A y C difieran. La media geométrica del tiempo es de 1.011.538 ms con A y de 696.228 ms con C; la razón entre ellas es 1,45, con un intervalo de 95 % de confianza de [0,816; 2,59], que contiene el 1. Como los logaritmos pueden suponerse simétricos, esta razón también estima la razón entre las medianas.
+
+# Pregunta 4
+
+Considerando las instancias con 70 o más nodos, ¿hay diferencias entre las mejores soluciones que encuentran las versiones A, B y C del algoritmo cuando resuelven las mismas instancias? Con la semilla 284, saquen 23 instancias y usen sus resultados con las tres versiones. Si sacaron bien la muestra, deberían obtener: n = 23; A, media 97,667; B, media 95,486; C, media 96,449 [% del óptimo].
+
+```{r p4-datos}
+f4 <- datos[datos$n.nodos >= 70, ]
+
+set.seed(284)
+i <- sample(nrow(f4), 23)
+p4.ancho <- f4[i, c("instancia", "mejor.A", "mejor.B", "mejor.C")]
+
+p4 <- p4.ancho |>
+  pivot_longer(c("mejor.A", "mejor.B", "mejor.C"),
+               names_to = "Version", values_to = "Mejor") |>
+  mutate(Version = factor(sub("mejor.", "", Version)),
+         instancia = factor(instancia))
+
+print(as.data.frame(p4 |> group_by(Version) |>
+  summarise(n = n(), media = mean(Mejor), mediana = median(Mejor))))
+```
+
+## Exploración
+
+```{r p4-graficos, fig.width=8, fig.height=5}
+print(ggline(p4, x = "Version", y = "Mejor", group = "instancia",
+             color = "steelblue", alpha = 0.6,
+             title = "Mejor solución en las mismas instancias (70 o más nodos)",
+             xlab = "Versión", ylab = "Mejor solución [% del óptimo]"))
+```
+
+## Prueba paramétrica que correspondería y sus condiciones
+
+Las tres versiones resuelven las mismas instancias, así que son tres muestras correlacionadas y correspondería **ANOVA de una vía para muestras correlacionadas**. Sus condiciones son:
+
+1. Escala de intervalos iguales: un punto porcentual vale lo mismo en cualquier parte de la escala. Se cumple.
+2. Las instancias son independientes entre sí: elegidas al azar, sin reposición y menos del 10 % de las posibles (las tres mediciones de una instancia sí están relacionadas, y el diseño lo considera). Se cumple.
+3. Las **diferencias** entre cada par de versiones siguen distribuciones cercanas a la normal.
+4. La matriz de varianzas-covarianzas es esférica (prueba de Mauchly).
+
+```{r p4-condiciones, fig.width=9, fig.height=3.5}
+diferencias.p4 <- bind_rows(
+  data.frame(Par = "A - B", Diferencia = p4.ancho$mejor.A - p4.ancho$mejor.B),
+  data.frame(Par = "A - C", Diferencia = p4.ancho$mejor.A - p4.ancho$mejor.C),
+  data.frame(Par = "B - C", Diferencia = p4.ancho$mejor.B - p4.ancho$mejor.C))
+
+print(ggqqplot(diferencias.p4, x = "Diferencia", facet.by = "Par", color = "steelblue",
+               title = "Gráficos Q-Q de las diferencias entre versiones",
+               xlab = "Cuantil teórico", ylab = "Diferencia [puntos %]"))
+
+print(diferencias.p4 |> group_by(Par) |> shapiro_test(Diferencia))
+
+# Se usa anova_test() para obtener la prueba de Mauchly y las correcciones
+anova.p4 <- anova_test(data = p4, dv = Mejor, wid = instancia, within = Version)
+print(anova.p4)
+```
+
+**Decisión:** las diferencias no muestran desviaciones de la normalidad (Shapiro-Wilk: p = 0,598 en A-B, p = 0,332 en A-C y p = 0,625 en B-C), pero la prueba de Mauchly indica que **no se cumple la esfericidad** (W = 0,643; p = 0,010). Además, la calidad es un porcentaje acotado en 100 %, con las versiones A y C amontonadas cerca del máximo (efecto techo, lectura 7). Por ambas razones usamos una prueba basada en rangos.
+
+Como control, el ANOVA con la corrección de Huynh-Feldt (ε̂ de Greenhouse-Geisser = 0,737, que no es menor que 0,60) da F(1,55; 34,18) = 7,32 y p = 0,004: la misma decisión que se obtiene abajo.
+
+## Prueba basada en rangos que la reemplaza
+
+Usamos la **prueba de Friedman**.
+
+* H0: dentro de cada instancia (de 70 o más nodos), las tres versiones son intercambiables: ninguna tiende a encontrar mejores soluciones que otra.
+* HA: dentro de las mismas instancias, al menos una versión tiende a encontrar soluciones mejores o peores que alguna otra.
+
+Condiciones: la calidad de la solución es una escala al menos ordinal; las instancias se eligieron al azar y son independientes entre sí; y la variable independiente tiene tres niveles. Se cumplen.
+
+Si se rechaza H0, el post hoc compara cada par de versiones con la prueba de rangos con signo de Wilcoxon, con ajuste de Holm (sus condiciones, pares independientes y escala al menos ordinal, se cumplen por lo mismo).
+
+```{r p4-prueba-no-parametrica}
+prueba.p4 <- p4 |> friedman_test(Mejor ~ Version | instancia)
+print(prueba.p4)
+print(p4 |> friedman_effsize(Mejor ~ Version | instancia))
+```
+
+La prueba de Friedman da χ²(2) = 9,65 y p = 0,008 < 0,05: se rechaza H0 y corresponde el post hoc. El tamaño del efecto es pequeño (W de Kendall = 0,21).
+
+```{r p4-np-posthoc}
+# Para paired = TRUE cada instancia debe ocupar la misma posición en cada versión
+p4 <- p4 |> arrange(Version, instancia)
+pares.p4 <- p4 |>
+  pairwise_wilcox_test(Mejor ~ Version, paired = TRUE,
+                       p.adjust.method = "holm") |>
+  mutate(p.BH = p.adjust(p, method = "BH"))
+print(as.data.frame(pares.p4 |>
+  dplyr::select(group1, group2, n1, statistic, p, p.Holm = p.adj, p.BH)))
+```
+
+### Conclusión
+
+Con un nivel de significación de 0,05, en instancias con 70 o más nodos la calidad de las soluciones de las tres versiones al resolver las mismas instancias no es la misma (χ²(2) = 9,65; p = 0,008; W = 0,21). El post hoc muestra que, en una misma instancia, la versión A tiende a encontrar mejores soluciones que la B (V = 254; p = 0,001 con Holm). Para los pares A-C (p = 0,083) y B-C (p = 0,259) no hay evidencia suficiente de diferencias; el ajuste de Benjamini-Hochberg lleva a las mismas conclusiones.
+
+# Pregunta 5
+
+Considerando las instancias con 60 o más nodos, ¿hay diferencias entre las mejores soluciones que encuentran las versiones B y C del algoritmo cuando resuelven las mismas instancias? Con la semilla 263, saquen 25 instancias y usen sus resultados con las dos versiones. Si sacaron bien la muestra, deberían obtener: n = 25; B, media 94,813; C, media 96,832 [% del óptimo].
+
+```{r p5-datos}
+f5 <- datos[datos$n.nodos >= 60, ]
+
+set.seed(263)
+i <- sample(nrow(f5), 25)
+p5.ancho <- f5[i, c("instancia", "mejor.B", "mejor.C")]
+p5.ancho$Diferencia <- p5.ancho$mejor.B - p5.ancho$mejor.C
+
+p5 <- p5.ancho |>
+  pivot_longer(c("mejor.B", "mejor.C"), names_to = "Version", values_to = "Mejor") |>
+  mutate(Version = factor(sub("mejor.", "", Version)),
+         instancia = factor(instancia))
+
+print(as.data.frame(p5 |> group_by(Version) |>
+  summarise(n = n(), media = mean(Mejor), mediana = median(Mejor))))
+
+# Cuántas diferencias B - C son negativas y positivas, y sus extremos
+print(p5.ancho |> summarise(negativas = sum(Diferencia < 0),
+                            positivas = sum(Diferencia > 0),
+                            menor = min(Diferencia), mayor = max(Diferencia)))
+```
+
+```{r p5-graficos, fig.width=9, fig.height=4}
+g1 <- gghistogram(p5.ancho, x = "Diferencia", bins = 8,
+                  color = "steelblue", fill = "steelblue",
+                  title = "Diferencias de calidad B - C",
+                  xlab = "Diferencia [puntos %]", ylab = "Frecuencia")
+g2 <- ggqqplot(p5.ancho, x = "Diferencia", color = "steelblue",
+               title = "Gráfico Q-Q de las diferencias",
+               xlab = "Cuantil teórico", ylab = "Diferencia [puntos %]")
+print(ggarrange(g1, g2, ncol = 2))
+```
+
+## Prueba paramétrica que correspondería y sus condiciones
+
+Las dos versiones resuelven las mismas instancias, así que correspondería la **prueba t de Student para muestras apareadas**. Sus condiciones son:
+
+1. Escala de intervalos iguales: porcentaje del óptimo. Se cumple.
+2. Los pares son independientes entre sí: instancias elegidas al azar, sin reposición y menos del 10 % de las posibles. Se cumple.
+3. Las diferencias de cada par siguen una distribución cercana a la normal.
+
+```{r p5-condiciones}
+print(p5.ancho |> shapiro_test(Diferencia))
+```
+
+**Decisión:** la prueba t para muestras apareadas no es confiable. Las diferencias B - C se alejan de la normalidad (Shapiro-Wilk: W = 0,850; p = 0,002), con una cola hacia los valores negativos, como se ve en el histograma y en el gráfico Q-Q. Es esperable, porque ambas variables están acotadas por el 100 % y se amontonan cerca de él.
+
+## Prueba basada en rangos que la reemplaza
+
+Usamos la **prueba de rangos con signo de Wilcoxon**.
+
+* H0: las diferencias B - C entre las mejores soluciones de ambas versiones en una misma instancia (de 60 o más nodos) se distribuyen simétricamente en torno a cero.
+* HA: las diferencias B - C tienden a ser positivas o negativas: en una misma instancia, una de las versiones tiende a encontrar mejores soluciones.
+
+Condiciones:
+
+1. Los pares de observaciones son independientes entre sí, por lo argumentado arriba. Se cumple.
+2. La escala de medición es al menos ordinal: dos calidades siempre se pueden ordenar. Se cumple.
+
+```{r p5-prueba}
+prueba.p5 <- p5 |> wilcox_test(Mejor ~ Version, paired = TRUE, detailed = TRUE,
+                               conf.level = 1 - alfa)
+print(as.data.frame(prueba.p5 |>
+  dplyr::select(group1, group2, n1, statistic, p, estimate, conf.low, conf.high)))
+
+print(p5 |> wilcox_effsize(Mejor ~ Version, paired = TRUE))
+```
+
+### Conclusión
+
+La prueba de rangos con signo de Wilcoxon da V = 65 y p = 0,007. V suma los rangos de las diferencias positivas; si las diferencias fueran simétricas en torno a cero, se esperaría 25 · 26 / 4 = 162,5. Con un nivel de significación de 0,05 se rechaza H0: en instancias con 60 o más nodos, al resolver la misma instancia, la versión C tiende a encontrar mejores soluciones que la B (18 de las 25 diferencias B - C son negativas). El tamaño del efecto es grande (r = 0,525). Como las diferencias no son simétricas, no lo expresamos como una diferencia de medianas.
+
+# Pregunta 6
+
+Considerando las instancias con 70 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A, B y C del algoritmo? Con la semilla 842, saquen 14 instancias para la versión A, 13 instancias para la versión B y 16 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 14 y media 1.146.563; B, n = 13 y media 1.589.933; C, n = 16 y media 1.216.130 [ms].
+
+```{r p6-datos}
+f6 <- datos[datos$n.nodos >= 70, ]
+
+set.seed(842)
+i <- sample(nrow(f6), 14 + 13 + 16)
+p6.A <- f6$tiempo.A[i[1:14]]
+p6.B <- f6$tiempo.B[i[15:27]]
+p6.C <- f6$tiempo.C[i[28:43]]
+
+p6 <- data.frame(Version = factor(c(rep("A", length(p6.A)), rep("B", length(p6.B)),
+                                    rep("C", length(p6.C)))),
+                 Tiempo = c(p6.A, p6.B, p6.C))
+p6$Minutos <- p6$Tiempo / 60000
+
+print(p6 |> group_by(Version) |>
+  summarise(n = n(), media = mean(Tiempo), mediana = median(Tiempo)))
+```
+
+```{r p6-graficos, fig.width=8, fig.height=8}
+g1 <- ggboxplot(p6, x = "Version", y = "Minutos", color = "steelblue", add = "jitter",
+                title = "Tiempo de ejecución, 70 o más nodos",
+                xlab = "Versión", ylab = "Tiempo [min]")
+g2 <- gghistogram(p6, x = "Minutos", bins = 7, facet.by = "Version",
+                  color = "steelblue", fill = "steelblue",
+                  title = "Histogramas del tiempo",
+                  xlab = "Tiempo [min]", ylab = "Frecuencia")
+g3 <- ggqqplot(p6, x = "Minutos", facet.by = "Version", color = "steelblue",
+               title = "Gráficos Q-Q del tiempo",
+               xlab = "Cuantil teórico", ylab = "Tiempo [min]")
+print(ggarrange(g1, g2, g3, nrow = 3))
+```
+
+## Prueba paramétrica que correspondería y sus condiciones
+
+Correspondería **ANOVA de una vía para muestras independientes**: escala de intervalos iguales (el tiempo es de razón, se cumple), independencia (instancias elegidas al azar y sin reposición, menos del 10 % de las posibles, cada una en un solo grupo; se cumple), normalidad de cada grupo y homocedasticidad.
+
+```{r p6-condiciones}
+print(p6 |> group_by(Version) |> shapiro_test(Tiempo))
+print(p6 |> levene_test(Tiempo ~ Version))
+```
+
+**Decisión:** ANOVA no es confiable. Los tiempos de las versiones A (Shapiro-Wilk: W = 0,734; p < 0,001) y B (W = 0,837; p = 0,020) se alejan de la normalidad, con asimetría hacia los valores altos. La prueba de Levene no muestra evidencia de que las varianzas difieran (F(2, 40) = 0,345; p = 0,710), pero la falta de normalidad en dos de los tres grupos pequeños basta para descartar ANOVA.
+
+¿Sirve transformar?
+
+```{r p6-transformacion}
+bc.p6 <- powerTransform(lm(Tiempo ~ Version, data = p6))
+print(round(summary(bc.p6)[["result"]], 3))
+
+p6$Log.tiempo <- log(p6$Tiempo)
+print(p6 |> group_by(Version) |> shapiro_test(Log.tiempo))
+```
+
+El intervalo de λ contiene el 0, pero con el logaritmo los tiempos de B siguen alejados de la normalidad (W = 0,855; p = 0,034). Usamos rangos.
+
+## Prueba basada en rangos que la reemplaza
+
+**Prueba de Kruskal-Wallis**, con post hoc de suma de rangos de Wilcoxon por pares (Holm) si rechaza.
+
+* H0: con las instancias de 70 o más nodos, los tiempos de ejecución tienen la misma distribución con las tres versiones.
+* HA: con al menos una de las versiones, los tiempos tienden a ser mayores o menores que con alguna otra.
+
+Condiciones: los tiempos son una escala al menos ordinal; las observaciones son independientes (argumentado arriba); la versión tiene tres niveles (se piden al menos dos). Se cumplen.
+
+```{r p6-prueba}
+prueba.p6 <- p6 |> kruskal_test(Tiempo ~ Version)
+print(prueba.p6)
+print(p6 |> kruskal_effsize(Tiempo ~ Version))
+```
+
+### Conclusión
+
+La prueba de Kruskal-Wallis da H(2) = 3,86 y p = 0,145. Con un nivel de significación de 0,05 no se rechaza H0: no hay evidencia suficiente de que, en instancias con 70 o más nodos, alguna de las versiones A, B o C tienda a tardar más o menos que las otras. El tamaño del efecto es pequeño (η²~H~ = 0,047). Como la prueba ómnibus no rechaza, **no corresponde** hacer un análisis post hoc.

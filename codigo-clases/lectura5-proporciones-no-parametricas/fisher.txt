@@ -1,0 +1,9 @@
+# ================= DATOS =================
+tabla <- matrix(c(6, 0, 6, 5), nrow = 2, byrow = TRUE,
+                dimnames = list(c("A", "B"), c("si", "no")))
+# datos <- read.csv2("datos.csv")
+# tabla <- table(datos[["columna1"]], datos[["columna2"]])
+
+# ================= CODIGO ================
+tabla
+fisher.test(tabla)
